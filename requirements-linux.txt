@@ -1,0 +1,45 @@
+# OWS Linux (Ubuntu / Debian) core Python dependencies
+# Installed automatically into /opt/ows/venv by the .deb package postinst
+# (or manually with: sudo /opt/ows/bin/ows-setup-venv)
+
+fastapi
+uvicorn
+python-multipart
+python-dotenv
+httpx
+httpcore>=1.0,<2.0
+pydantic>=2.13.4
+pydantic-settings>=2.14.1
+SQLAlchemy
+aiosqlite
+pypdf
+PyMuPDF
+beautifulsoup4
+charset-normalizer
+numpy
+chromadb-client
+fastembed
+youtube-transcript-api
+markdown
+nh3
+icalendar
+python-dateutil
+caldav
+cryptography
+bcrypt
+PyNaCl
+mcp
+pyotp
+qrcode[pil]
+Pillow>=10.0.0
+croniter
+requests
+PyYAML
+defusedxml
+python-magic
+psutil
+ytmusicapi
+yt-dlp[default]>=2026.11.23
+imageio-ffmpeg>=0.5.1
+curl_cffi
+telethon>=1.38.0

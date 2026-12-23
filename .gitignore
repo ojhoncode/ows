@@ -1,0 +1,84 @@
+# Python & Bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+/dist/
+/build/
+
+# Environments
+venv/
+.venv/
+env/
+ENV/
+
+# Configuration & Secrets (Never commit credentials)
+.env
+.env.local
+.env.*.local
+.agy_doc_event_token
+.app_key
+metadata.json
+cookies.txt
+cookies.json
+data/auth.json
+data/sessions.json
+data/vault.json
+data/memory.json
+data/gdrive_credentials.json
+
+# Installer & Release Artifacts
+OWS-Installer*.exe
+OWS-Setup*.exe
+services/cache/
+*.cache
+scratch/
+anti-slop/
+specs/
+
+# Databases & Runtime State (Keep user data local)
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# User Uploads & Media (Keep directory structure via .gitkeep)
+data/uploads/*
+!data/uploads/.gitkeep
+data/personal/*
+!data/personal/.gitkeep
+data/personal_uploads/*
+!data/personal_uploads/.gitkeep
+data/tts_cache/*
+!data/tts_cache/.gitkeep
+data/generated_images/*
+!data/generated_images/.gitkeep
+data/deep_research/*
+!data/deep_research/.gitkeep
+data/logs/*
+!data/logs/.gitkeep
+data/skills/*
+!data/skills/.gitkeep
+data/webview_profile/
+data/lan_transfer/
+data/.cache/
+data/fastembed_cache/
+
+# Logs & Temp files
+logs/
+*.log
+*.tmp
+*.bak
+
+# Node & Package Managers
+node_modules/
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.pytest_cache/
+*.swp
+*~

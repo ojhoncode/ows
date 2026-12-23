@@ -1,0 +1,8 @@
+{
+  "name": "OWS",
+  "version": "3.1.4",
+  "release_date": "2026-12-23",
+  "min_python": "3.10",
+  "repository": "https://github.com/ojhoncode/ows",
+  "description": "OWS: Self-Hosted Workspace & AI Productivity System"
+}

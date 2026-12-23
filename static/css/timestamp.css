@@ -1,0 +1,746 @@
+/* ==========================================================================
+   Timestamp & Geotag Photo Modal Styles
+   Odysseus / Ojhon Workspace
+   ========================================================================== */
+
+.timestamp-modal-content {
+  width: 920px;
+  min-width: 420px;
+  min-height: 380px;
+  max-width: calc(100vw - 24px);
+  height: 680px;
+  max-height: calc(100vh - 24px);
+  display: flex;
+  flex-direction: column;
+  background: var(--glass-popover, color-mix(in srgb, var(--panel, #121218) 78%, transparent)) !important;
+  backdrop-filter: blur(var(--glass-blur-popover, 28px)) saturate(145%) !important;
+  -webkit-backdrop-filter: blur(var(--glass-blur-popover, 28px)) saturate(145%) !important;
+  border: 1px solid var(--glass-edge, rgba(255, 255, 255, 0.12)) !important;
+  border-radius: 16px;
+  box-shadow:
+    inset 0 1.2px 0 var(--glass-rim, rgba(255, 255, 255, 0.22)),
+    inset 0 0 0 1px var(--glass-inner, rgba(255, 255, 255, 0.08)),
+    0 24px 60px var(--glass-shade, rgba(0, 0, 0, 0.45)) !important;
+  overflow: hidden;
+  color: var(--fg);
+}
+
+.timestamp-modal-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+/* ── Left Pane: Settings & Form Controls ── */
+.timestamp-controls-pane {
+  width: 380px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--glass-edge, var(--border));
+  overflow-y: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  background: color-mix(in srgb, var(--fg, #fff) 2.5%, transparent);
+}
+
+.timestamp-controls-pane::-webkit-scrollbar {
+  width: 5px;
+}
+.timestamp-controls-pane::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--fg) 15%, transparent);
+  border-radius: 4px;
+}
+
+/* ── Section Card in Controls ── */
+.ts-card {
+  background: color-mix(in srgb, var(--panel) 85%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  border-radius: 8px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ts-card-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--fg);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  letter-spacing: 0.2px;
+  text-transform: uppercase;
+  opacity: 0.85;
+}
+
+.ts-card-title svg {
+  color: var(--accent, var(--red, #e06c75));
+  flex-shrink: 0;
+}
+
+/* ── Dropzone ── */
+.ts-dropzone {
+  border: 2px dashed color-mix(in srgb, var(--border) 80%, transparent);
+  border-radius: 8px;
+  padding: 16px 12px;
+  text-align: center;
+  cursor: pointer;
+  background: color-mix(in srgb, var(--bg) 50%, transparent);
+  transition: all 0.2s ease;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.ts-dropzone:hover,
+.ts-dropzone.dragover {
+  border-color: var(--accent, var(--red, #e06c75));
+  background: color-mix(in srgb, var(--accent, var(--red, #e06c75)) 8%, transparent);
+}
+
+.ts-dropzone-icon {
+  color: var(--accent, var(--red, #e06c75));
+  opacity: 0.8;
+}
+
+.ts-dropzone-text {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.ts-dropzone-sub {
+  font-size: 11px;
+  color: color-mix(in srgb, var(--fg) 55%, transparent);
+}
+
+/* ── Input Fields ── */
+.ts-field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ts-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--fg) 75%, transparent);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.ts-input,
+.ts-select {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 12px;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+  box-sizing: border-box;
+}
+
+.ts-input:focus,
+.ts-select:focus {
+  border-color: var(--accent, var(--red, #e06c75));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, var(--red, #e06c75)) 20%, transparent);
+}
+
+.ts-coords-input-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.ts-coords-input-row .ts-input {
+  flex: 1;
+}
+
+.ts-coords-hint {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--accent, var(--red, #e06c75));
+  opacity: 0.9;
+}
+
+.ts-input-subtext {
+  font-size: 10px;
+  color: color-mix(in srgb, var(--fg) 55%, transparent);
+  margin-top: 2px;
+}
+
+.ts-input-subtext code {
+  background: color-mix(in srgb, var(--panel) 85%, transparent);
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-family: ui-monospace, monospace;
+}
+
+.ts-btn-accent {
+  background: color-mix(in srgb, var(--accent, var(--red, #e06c75)) 15%, transparent) !important;
+  border-color: color-mix(in srgb, var(--accent, var(--red, #e06c75)) 40%, transparent) !important;
+  color: var(--accent, var(--red, #e06c75)) !important;
+  white-space: nowrap;
+  flex: none !important;
+  padding: 0 10px !important;
+}
+
+.ts-btn-accent:hover:not(:disabled) {
+  background: var(--accent, var(--red, #e06c75)) !important;
+  color: #ffffff !important;
+}
+
+.ts-spinner-sm {
+  width: 10px;
+  height: 10px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  display: inline-block;
+  animation: tsSpin 0.7s linear infinite;
+}
+
+@keyframes tsSpin {
+  to { transform: rotate(360deg); }
+}
+
+.ts-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.ts-btn-group {
+  display: flex;
+  gap: 6px;
+}
+
+.ts-btn-sm {
+  flex: 1;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+  background: color-mix(in srgb, var(--panel) 90%, transparent);
+  color: var(--fg);
+  transition: all 0.15s ease;
+}
+
+.ts-btn-sm:hover {
+  border-color: var(--accent, var(--red, #e06c75));
+  color: var(--accent, var(--red, #e06c75));
+  background: color-mix(in srgb, var(--accent, var(--red, #e06c75)) 10%, transparent);
+}
+
+.ts-btn-sm.active {
+  background: var(--accent, var(--red, #e06c75));
+  color: #ffffff;
+  border-color: var(--accent, var(--red, #e06c75));
+}
+
+/* ── Sliders & Toggles ── */
+.ts-slider-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ts-slider {
+  flex: 1;
+  accent-color: var(--accent, var(--red, #e06c75));
+  cursor: pointer;
+}
+
+.ts-slider-val {
+  font-size: 11px;
+  font-family: ui-monospace, monospace;
+  min-width: 28px;
+  text-align: right;
+  opacity: 0.75;
+}
+
+.ts-toggle-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.ts-checkbox {
+  accent-color: var(--accent, var(--red, #e06c75));
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+}
+
+/* ── Aspect Ratio Grid ── */
+.ts-ratio-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.ts-ratio-btn {
+  height: 48px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+  background: color-mix(in srgb, var(--panel) 90%, transparent);
+  color: var(--fg);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 4px;
+  transition: all 0.15s ease;
+}
+
+.ts-ratio-btn:hover {
+  border-color: var(--accent, var(--red, #e06c75));
+  color: var(--accent, var(--red, #e06c75));
+  background: color-mix(in srgb, var(--accent, var(--red, #e06c75)) 10%, transparent);
+}
+
+.ts-ratio-btn.active {
+  border-color: var(--accent, var(--red, #e06c75));
+  background: color-mix(in srgb, var(--accent, var(--red, #e06c75)) 18%, transparent);
+  color: var(--accent, var(--red, #e06c75));
+  font-weight: 700;
+  box-shadow: 0 0 0 1px var(--accent, var(--red, #e06c75));
+}
+
+.ts-ratio-box {
+  display: inline-block;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+  opacity: 0.85;
+}
+
+.ts-ratio-box.ratio-4-3 {
+  width: 16px;
+  height: 12px;
+}
+
+.ts-ratio-box.ratio-16-9 {
+  width: 18px;
+  height: 10px;
+}
+
+.ts-ratio-box.ratio-3-4 {
+  width: 12px;
+  height: 16px;
+}
+
+.ts-ratio-box.ratio-9-16 {
+  width: 10px;
+  height: 18px;
+}
+
+.ts-ratio-box.ratio-1-1 {
+  width: 13px;
+  height: 13px;
+}
+
+.ts-ratio-icon {
+  font-size: 13px;
+  line-height: 1;
+}
+
+.ts-ratio-label {
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.ts-pan-hint-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: color-mix(in srgb, var(--bg) 50%, transparent);
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px dashed color-mix(in srgb, var(--border) 60%, transparent);
+}
+
+/* ── Right Pane: Live Preview & Canvas ── */
+.timestamp-preview-pane {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: color-mix(in srgb, var(--bg) 95%, #000000);
+  position: relative;
+  overflow: hidden;
+}
+
+.ts-preview-stage {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  overflow: hidden;
+  position: relative;
+  box-sizing: border-box;
+}
+
+.ts-canvas-container {
+  max-width: 100%;
+  max-height: 100%;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+  border-radius: 6px;
+  overflow: hidden;
+  background: #111111;
+  flex-shrink: 0;
+  position: relative;
+}
+
+#timestamp-canvas {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: -webkit-optimize-contrast;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+#timestamp-canvas:active {
+  cursor: grabbing;
+}
+
+.ts-preview-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  color: color-mix(in srgb, var(--fg) 40%, transparent);
+  text-align: center;
+}
+
+.ts-preview-placeholder svg {
+  opacity: 0.35;
+}
+
+/* ── Bottom Action Toolbar ── */
+.ts-bottom-bar {
+  padding: 12px 18px;
+  background: color-mix(in srgb, var(--panel) 90%, transparent);
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.ts-status-indicator {
+  font-size: 11.5px;
+  color: color-mix(in srgb, var(--fg) 65%, transparent);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ts-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--green, #98c379);
+}
+
+.ts-status-dot.loading {
+  background: var(--accent, var(--red, #e06c75));
+  animation: tsPulse 1s infinite alternate;
+}
+
+@keyframes tsPulse {
+  from { opacity: 0.3; transform: scale(0.8); }
+  to { opacity: 1; transform: scale(1.2); }
+}
+
+.ts-actions-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ts-btn-primary {
+  height: 34px;
+  padding: 0 16px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  background: var(--accent, var(--red, #e06c75));
+  color: #ffffff;
+  border: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.15s ease;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent, var(--red, #e06c75)) 35%, transparent);
+}
+
+.ts-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.1);
+  transform: translateY(-1px);
+}
+
+.ts-btn-primary:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.ts-btn-secondary {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
+  color: var(--fg);
+  border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.15s ease;
+}
+
+.ts-btn-secondary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--fg) 12%, transparent);
+}
+
+.ts-btn-secondary:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* ── Mobile Layout ── */
+@media (max-width: 768px) {
+  .timestamp-modal-content {
+    width: 100vw;
+    height: 100vh;
+    max-width: 100vw;
+    max-height: 100vh;
+    border-radius: 0;
+  }
+  .timestamp-modal-body {
+    flex-direction: column-reverse;
+  }
+  .timestamp-controls-pane {
+    width: 100%;
+    height: 48%;
+    border-right: none;
+    border-top: 1px solid var(--border);
+  }
+  .timestamp-preview-pane {
+    height: 52%;
+  }
+}
+
+/* ── Logo Customization Section ── */
+.ts-logo-tabs {
+  display: flex;
+  gap: 4px;
+  background: color-mix(in srgb, var(--bg) 60%, transparent);
+  padding: 3px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+}
+
+.ts-logo-tab-btn {
+  flex: 1;
+  height: 28px;
+  padding: 0 6px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: none;
+  background: transparent;
+  color: color-mix(in srgb, var(--fg) 75%, transparent);
+  transition: all 0.15s ease;
+}
+
+.ts-logo-tab-btn:hover {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+}
+
+.ts-logo-tab-btn.active {
+  background: var(--accent, var(--red, #e06c75));
+  color: #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+}
+
+.ts-logo-dropzone {
+  border: 1.5px dashed color-mix(in srgb, var(--border) 80%, transparent);
+  border-radius: 6px;
+  padding: 12px;
+  text-align: center;
+  cursor: pointer;
+  background: color-mix(in srgb, var(--bg) 40%, transparent);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  transition: all 0.15s ease;
+}
+
+.ts-logo-dropzone:hover,
+.ts-logo-dropzone.dragover {
+  border-color: var(--accent, var(--red, #e06c75));
+  background: color-mix(in srgb, var(--accent, var(--red, #e06c75)) 8%, transparent);
+}
+
+.ts-logo-dropzone-text {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.ts-logo-dropzone-sub {
+  font-size: 10px;
+  color: color-mix(in srgb, var(--fg) 55%, transparent);
+}
+
+.ts-logo-url-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.ts-logo-url-row .ts-input {
+  flex: 1;
+}
+
+.ts-logo-active-preview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  background: color-mix(in srgb, var(--bg) 60%, transparent);
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+}
+
+.ts-logo-thumb-wrap {
+  width: 56px;
+  height: 38px;
+  border-radius: 4px;
+  border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+  background: 
+    repeating-conic-gradient(#80808033 0% 25%, transparent 0% 50%) 
+    50% / 12px 12px #1f2328;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.ts-logo-thumb-img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.ts-logo-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ts-logo-name {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ts-logo-desc {
+  font-size: 10px;
+  color: color-mix(in srgb, var(--fg) 55%, transparent);
+}
+
+.ts-btn-reset {
+  height: 26px;
+  padding: 0 8px;
+  font-size: 11px;
+  border-radius: 4px;
+  border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+  background: color-mix(in srgb, var(--panel) 90%, transparent);
+  color: var(--fg);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.ts-btn-reset:hover {
+  border-color: var(--accent, var(--red, #e06c75));
+  color: var(--accent, var(--red, #e06c75));
+}
+
+.ts-badge-pill {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  padding: 2px 7px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent, #4a90e2) 18%, transparent);
+  color: var(--accent, #4a90e2);
+  border: 1px solid color-mix(in srgb, var(--accent, #4a90e2) 30%, transparent);
+}
+
+
+

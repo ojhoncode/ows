@@ -1,0 +1,22 @@
+{
+  "name": "ows",
+  "version": "1.0.0",
+  "description": "Connect Codex to a scoped OWS instance.",
+  "author": {
+    "name": "OWS"
+  },
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "OWS",
+    "shortDescription": "Use scoped OWS tools from Codex.",
+    "longDescription": "Connects Codex terminal sessions to OWS through user-controlled scoped API tokens. Codex must use /api/codex/* endpoints so OWS Settings can enforce tool access.",
+    "developerName": "OWS",
+    "category": "Productivity",
+    "capabilities": [
+      "todos",
+      "email",
+      "scoped-api"
+    ],
+    "defaultPrompt": "Use OWS only through configured scoped access. Check capabilities before reading or writing data."
+  }
+}

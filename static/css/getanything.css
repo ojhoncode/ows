@@ -1,0 +1,669 @@
+/* ==========================================================================
+   getAnything: Universal Media Downloader & Inspector
+   Inspired by OmniGet, built natively for Odysseus
+   ========================================================================== */
+
+.getanything-container {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  position: relative;
+  background: var(--bg, #0d1117);
+  color: var(--fg, #e6edf3);
+  font-family: var(--font-family, system-ui, -apple-system, sans-serif);
+  animation: getanythingFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.getanything-container.hidden {
+  display: none !important;
+}
+
+body.getanything-active .chat-container,
+body.getanything-active .home-container,
+body.getanything-active .cinema-container:not(.cinema-mini-docked),
+body.getanything-active .gdrive-container,
+body.getanything-active #doc-editor-pane,
+body.getanything-active #doc-divider {
+  display: none !important;
+}
+
+/* Standalone view: hide sidebar and history column when Anyget is active */
+body.getanything-active #sidebar,
+body.getanything-active #history-column {
+  display: none !important;
+}
+
+@keyframes getanythingFadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ── Topbar (Dedicated View Navigation) ── */
+.getanything-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 28px;
+  background: color-mix(in srgb, var(--panel, #161b22) 85%, transparent);
+  border-bottom: 1px solid var(--border, #30363d);
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  backdrop-filter: blur(12px);
+}
+
+.getanything-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--fg, #e6edf3);
+  user-select: none;
+}
+
+.getanything-brand svg {
+  color: var(--accent, #e06c75);
+}
+
+.getanything-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.getanything-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  background: color-mix(in srgb, var(--panel, #161b22) 80%, #ffffff 10%);
+  border: 1px solid var(--border, #30363d);
+  color: var(--fg, #e6edf3);
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.getanything-btn-secondary:hover {
+  background: color-mix(in srgb, var(--panel, #161b22) 70%, #ffffff 20%);
+  border-color: var(--accent, #e06c75);
+}
+
+/* ── Content Viewport ── */
+.getanything-content {
+  flex: 1;
+  max-width: 960px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 32px 20px 60px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+/* ── Hero / Header Area ── */
+.getanything-hero {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.getanything-title {
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.4px;
+  margin: 0;
+  color: var(--fg, #e6edf3);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.getanything-title-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent, #e06c75) 15%, transparent);
+  color: var(--accent, #e06c75);
+  border: 1px solid color-mix(in srgb, var(--accent, #e06c75) 35%, transparent);
+}
+
+.getanything-subtitle {
+  font-size: 13px;
+  color: color-mix(in srgb, var(--fg, #e6edf3) 70%, transparent);
+  margin: 0;
+  max-width: 580px;
+  line-height: 1.5;
+}
+
+/* ── Omnibox Input Section ── */
+.getanything-omnibox-card {
+  background: var(--panel, #161b22);
+  border: 1px solid var(--border, #30363d);
+  border-radius: 12px;
+  padding: 16px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition: border-color 0.2s ease;
+}
+
+.getanything-omnibox-card:focus-within {
+  border-color: var(--accent, #e06c75);
+}
+
+.getanything-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--bg, #0d1117);
+  border: 1px solid var(--border, #30363d);
+  border-radius: 8px;
+  padding: 6px 12px;
+}
+
+.getanything-input-icon {
+  color: color-mix(in srgb, var(--fg, #e6edf3) 50%, transparent);
+  display: flex;
+  align-items: center;
+}
+
+.getanything-input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  color: var(--fg, #e6edf3);
+  font-size: 13px;
+  outline: none;
+  font-family: inherit;
+}
+
+.getanything-input::placeholder {
+  color: color-mix(in srgb, var(--fg, #e6edf3) 40%, transparent);
+}
+
+.getanything-input-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.getanything-action-icon-btn {
+  background: transparent;
+  border: none;
+  color: color-mix(in srgb, var(--fg, #e6edf3) 60%, transparent);
+  padding: 4px;
+  border-radius: 4px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+}
+
+.getanything-action-icon-btn:hover {
+  color: var(--fg, #e6edf3);
+  background: color-mix(in srgb, var(--fg, #e6edf3) 10%, transparent);
+}
+
+.getanything-omnibox-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.getanything-platform-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--fg, #e6edf3) 8%, transparent);
+  color: var(--fg, #e6edf3);
+}
+
+.getanything-platform-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: #10b981;
+}
+
+.getanything-submit-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 18px;
+  background: var(--accent, #e06c75);
+  color: #ffffff;
+  border: none;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.15s ease, transform 0.1s ease;
+}
+
+.getanything-submit-btn:hover {
+  opacity: 0.92;
+}
+
+.getanything-submit-btn:active {
+  transform: scale(0.98);
+}
+
+.getanything-submit-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ── Inspector / Preview Card ── */
+.getanything-preview-card {
+  background: var(--panel, #161b22);
+  border: 1px solid var(--border, #30363d);
+  border-radius: 12px;
+  padding: 18px;
+  display: flex;
+  gap: 20px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  animation: getanythingFadeIn 0.2s ease;
+}
+
+@media (max-width: 680px) {
+  .getanything-preview-card {
+    flex-direction: column;
+  }
+}
+
+.getanything-preview-thumb-wrap {
+  width: 220px;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  border-radius: 8px;
+  overflow: hidden;
+  position: relative;
+  flex-shrink: 0;
+}
+
+.getanything-preview-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.getanything-duration-badge {
+  position: absolute;
+  bottom: 6px;
+  right: 6px;
+  background: rgba(0, 0, 0, 0.85);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.getanything-preview-details {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.getanything-preview-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--fg, #e6edf3);
+  margin: 0;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.getanything-preview-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  color: color-mix(in srgb, var(--fg, #e6edf3) 65%, transparent);
+}
+
+.getanything-format-selector {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.getanything-format-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--fg, #e6edf3) 70%, transparent);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.getanything-format-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.getanything-chip {
+  padding: 5px 12px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--bg, #0d1117) 80%, transparent);
+  border: 1px solid var(--border, #30363d);
+  color: var(--fg, #e6edf3);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.getanything-chip:hover {
+  border-color: var(--accent, #e06c75);
+}
+
+.getanything-chip.active {
+  background: var(--accent, #e06c75);
+  border-color: var(--accent, #e06c75);
+  color: #fff;
+}
+
+/* ── Downloads & History Section ── */
+.getanything-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.getanything-section-title {
+  font-size: 14px;
+  font-weight: 700;
+  margin: 0;
+  color: var(--fg, #e6edf3);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.getanything-items-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.getanything-item-card {
+  background: var(--panel, #161b22);
+  border: 1px solid var(--border, #30363d);
+  border-radius: 8px;
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  transition: border-color 0.15s ease;
+}
+
+.getanything-item-card:hover {
+  border-color: color-mix(in srgb, var(--border, #30363d) 60%, var(--fg, #e6edf3) 40%);
+}
+
+.getanything-item-thumb {
+  width: 48px;
+  height: 36px;
+  border-radius: 4px;
+  object-fit: cover;
+  background: #000;
+  flex-shrink: 0;
+}
+
+.getanything-item-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.getanything-item-title {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin: 0;
+  color: var(--fg, #e6edf3);
+}
+
+.getanything-progress-bar-bg {
+  width: 100%;
+  height: 4px;
+  background: color-mix(in srgb, var(--fg, #e6edf3) 10%, transparent);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.getanything-progress-bar-fill {
+  height: 100%;
+  background: var(--accent, #e06c75);
+  border-radius: 2px;
+  transition: width 0.3s ease;
+}
+
+.getanything-item-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: color-mix(in srgb, var(--fg, #e6edf3) 60%, transparent);
+}
+
+.getanything-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.btn-delete-download {
+  color: color-mix(in srgb, var(--fg, #e6edf3) 70%, transparent);
+}
+
+.btn-delete-download:hover {
+  background: color-mix(in srgb, #ef4444 15%, var(--panel, #161b22));
+  border-color: #ef4444 !important;
+  color: #ef4444 !important;
+}
+
+/* ── Supported Platforms Grid ── */
+.getanything-platforms-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 10px;
+}
+
+.getanything-platform-card {
+  background: var(--panel, #161b22);
+  border: 1px solid var(--border, #30363d);
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.getanything-platform-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent, #e06c75);
+}
+
+.getanything-platform-card-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg, #e6edf3);
+}
+
+.getanything-platform-card-desc {
+  font-size: 10px;
+  color: color-mix(in srgb, var(--fg, #e6edf3) 55%, transparent);
+}
+
+/* ── Empty State ── */
+.getanything-empty-state {
+  text-align: center;
+  padding: 32px 16px;
+  color: color-mix(in srgb, var(--fg, #e6edf3) 50%, transparent);
+  font-size: 12px;
+  background: color-mix(in srgb, var(--panel, #161b22) 50%, transparent);
+  border: 1px dashed var(--border, #30363d);
+  border-radius: 8px;
+}
+
+/* ── Spinner ── */
+.getanything-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-top-color: #ffffff;
+  border-radius: 50%;
+  animation: getanythingSpin 0.7s linear infinite;
+}
+
+@keyframes getanythingSpin {
+  to { transform: rotate(360deg); }
+}
+
+/* ── System Maintenance Section ── */
+.getanything-system-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.getanything-system-hint {
+  font-size: 11px;
+  color: color-mix(in srgb, var(--fg, #e6edf3) 50%, transparent);
+}
+
+.getanything-system-card {
+  background: var(--panel, #161b22);
+  border: 1px solid var(--border, #30363d);
+  border-radius: 10px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+}
+
+.getanything-system-items {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.getanything-sys-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px;
+  background: color-mix(in srgb, var(--bg, #0d1117) 60%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border, #30363d) 60%, transparent);
+  border-radius: 8px;
+  transition: border-color 0.15s ease;
+}
+
+.getanything-sys-item:hover {
+  border-color: color-mix(in srgb, var(--border, #30363d) 100%, var(--accent, #e06c75) 40%);
+}
+
+.getanything-sys-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--panel, #161b22) 80%, #ffffff 5%);
+  border: 1px solid var(--border, #30363d);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent, #e06c75);
+  flex-shrink: 0;
+}
+
+.getanything-sys-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.getanything-sys-label-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.getanything-sys-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fg, #e6edf3);
+}
+
+.getanything-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent, #e06c75) 15%, transparent);
+  color: var(--accent, #e06c75);
+  border: 1px solid color-mix(in srgb, var(--accent, #e06c75) 30%, transparent);
+}
+
+.getanything-badge.badge-success {
+  background: color-mix(in srgb, #10b981 15%, transparent);
+  color: #10b981;
+  border-color: color-mix(in srgb, #10b981 30%, transparent);
+}
+
+.getanything-badge.badge-muted {
+  background: color-mix(in srgb, #9ca3af 12%, transparent);
+  color: #9ca3af;
+  border-color: color-mix(in srgb, #9ca3af 25%, transparent);
+}
+
+.getanything-sys-desc {
+  font-size: 11.5px;
+  color: color-mix(in srgb, var(--fg, #e6edf3) 60%, transparent);
+  line-height: 1.4;
+}
+
+.getanything-sys-action {
+  flex-shrink: 0;
+}

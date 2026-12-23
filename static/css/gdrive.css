@@ -1,0 +1,2427 @@
+/* ==========================================================================
+   Google Drive Personal Cloud Hub - Dedicated Window Styles (like Home & Cinema)
+   ========================================================================== */
+
+.gdrive-container {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+  position: relative;
+  background: var(--bg, #0d1117);
+  color: var(--fg, #e6edf3);
+  font-family: var(--font-family, system-ui, -apple-system, sans-serif);
+  animation: gdriveFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.gdrive-container.hidden {
+  display: none !important;
+}
+
+body.gdrive-active .chat-container,
+body.gdrive-active .home-container,
+body.gdrive-active .cinema-container:not(.cinema-mini-docked),
+body.gdrive-active .getanything-container,
+body.gdrive-active #doc-editor-pane,
+body.gdrive-active #doc-divider {
+  display: none !important;
+}
+
+@keyframes gdriveFadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ============================================
+ * Google Drive Personal Cloud Hub Styles
+ * Redesigned Multi-Account Personal Cloud Experience
+ * ============================================ */
+
+.gdrive-modal-content {
+  width: min(1180px, 96vw);
+  max-width: 1180px;
+  height: min(90vh, 840px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.25);
+  border: 1px solid var(--border);
+}
+
+.gdrive-body {
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg);
+  position: relative;
+}
+
+/* ── Dropdown Account Selector Bar ── */
+.gdrive-account-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 24px;
+  background: color-mix(in srgb, var(--panel) 85%, transparent);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  position: relative;
+  z-index: 500;
+}
+.gdrive-account-bar::-webkit-scrollbar { display: none; }
+
+.gdrive-account-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.gdrive-account-tabs::-webkit-scrollbar { display: none; }
+
+.gdrive-account-chip,
+.gdrive-add-account-chip {
+  height: 26px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: transparent;
+  border-radius: 13px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--fg);
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  user-select: none;
+  transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gdrive-account-chip {
+  padding: 0 8px 0 4px;
+  border: 1px solid var(--border);
+  opacity: 0.75;
+}
+
+.gdrive-account-chip:hover {
+  opacity: 1;
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  transform: translateY(-1px);
+}
+
+.gdrive-account-chip.active {
+  opacity: 1;
+  background: color-mix(in srgb, var(--brand-color, var(--red, #e06c75)) 12%, transparent);
+  border-color: var(--brand-color, var(--red, #e06c75));
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--brand-color, var(--red)) 15%, transparent);
+}
+
+.gdrive-avatar-circle {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--brand-color, #e06c75), #4285f4);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+.gdrive-account-name {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gdrive-account-chip-disconnect {
+  background: none;
+  border: none;
+  color: var(--fg);
+  opacity: 0.4;
+  cursor: pointer;
+  padding: 0 2px;
+  margin-left: 1px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  line-height: 1;
+  transition: all 0.15s ease;
+}
+
+.gdrive-account-chip-disconnect:hover {
+  opacity: 1;
+  color: var(--accent-error, #f38ba8);
+  background: color-mix(in srgb, var(--fg) 10%, transparent);
+}
+
+.gdrive-add-account-chip {
+  padding: 0 10px;
+  border: 1px dashed var(--border);
+  opacity: 0.65;
+}
+
+.gdrive-add-account-chip:hover {
+  opacity: 1;
+  border-color: var(--brand-color, var(--red, #e06c75));
+  color: var(--brand-color, var(--red, #e06c75));
+  background: color-mix(in srgb, var(--brand-color, var(--red)) 8%, transparent);
+}
+
+/* ── Personal Cloud Container Layout ── */
+.gdrive-cloud-layout {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+
+/* ── Sidebar Navigation ── */
+.gdrive-cloud-sidebar {
+  width: 160px;
+  background: color-mix(in srgb, var(--panel) 40%, var(--bg));
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  padding: 12px 6px;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.gdrive-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--fg);
+  opacity: 0.75;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  width: 100%;
+  text-align: left;
+}
+
+.gdrive-nav-item:hover {
+  opacity: 1;
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
+}
+
+.gdrive-nav-item.active {
+  opacity: 1;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--brand-color, var(--red, #e06c75)) 12%, transparent);
+  color: var(--brand-color, var(--red, #e06c75));
+}
+
+.gdrive-nav-icon {
+  width: 16px;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.gdrive-sidebar-spacer {
+  flex: 1;
+}
+
+/* ── Full-Width Horizontal Bottom Storage Bar ── */
+.gdrive-bottom-storage-bar {
+  padding: 12px 24px;
+  background: color-mix(in srgb, var(--panel) 85%, transparent);
+  backdrop-filter: blur(12px);
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 10;
+}
+
+.gdrive-bottom-storage-info {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11.5px;
+}
+
+.gdrive-bottom-storage-title {
+  font-weight: 600;
+  color: var(--fg);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  opacity: 0.9;
+}
+
+.gdrive-bottom-storage-text {
+  font-weight: 500;
+  color: var(--fg);
+  opacity: 0.85;
+}
+
+.gdrive-bottom-storage-progress-bg {
+  width: 100%;
+  height: 6px;
+  background: color-mix(in srgb, var(--fg) 10%, transparent);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.gdrive-storage-progress-bar {
+  height: 100%;
+  background: linear-gradient(90deg, #4285f4, var(--brand-color, #e06c75));
+  border-radius: 3px;
+  transition: width 0.4s ease;
+}
+
+/* ── Main Cloud File Browser Area ── */
+.gdrive-cloud-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 16px 24px 20px;
+  gap: 14px;
+  position: relative;
+  overflow: hidden;
+}
+
+/* ── Cloud Toolbar & Filters ── */
+.gdrive-toolbar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.gdrive-search-box {
+  flex: 1;
+  min-width: 180px;
+  position: relative;
+}
+
+.gdrive-search {
+  width: 100%;
+  background: color-mix(in srgb, var(--panel) 50%, var(--bg));
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 12px 8px 32px;
+  color: var(--fg);
+  font-size: 13px;
+  outline: none;
+  transition: all 0.2s ease;
+}
+
+.gdrive-search:focus {
+  border-color: var(--brand-color, var(--red, #e06c75));
+  background-color: color-mix(in srgb, var(--panel) 80%, var(--bg));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand-color, var(--red)) 15%, transparent);
+}
+
+.gdrive-search-icon {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+/* Indexing Stat Badge */
+.gdrive-index-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  background: color-mix(in srgb, var(--brand-color, #e06c75) 12%, var(--panel, #1e1e2e));
+  border: 1px solid color-mix(in srgb, var(--brand-color, #e06c75) 30%, transparent);
+  border-radius: 20px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--fg);
+  white-space: nowrap;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--brand-color, #e06c75) 10%, transparent);
+  transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  user-select: none;
+}
+
+.gdrive-index-badge:hover {
+  border-color: var(--brand-color, #e06c75);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--brand-color, #e06c75) 20%, transparent);
+}
+
+.gdrive-index-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #a6e3a1;
+  box-shadow: 0 0 8px #a6e3a1;
+  animation: gdrive-pulse 2s infinite ease-in-out;
+}
+
+@keyframes gdrive-pulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.35); opacity: 0.6; }
+}
+
+.gdrive-index-text strong {
+  color: var(--brand-color, #e06c75);
+  font-weight: 700;
+}
+
+/* Filter Category Chips Sub-Bar */
+.gdrive-subbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 0;
+}
+
+.gdrive-filter-chips {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px 0;
+}
+.gdrive-filter-chips::-webkit-scrollbar { display: none; }
+
+.gdrive-filter-chip {
+  padding: 5px 12px;
+  background: color-mix(in srgb, var(--panel) 40%, var(--bg));
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--fg);
+  opacity: 0.75;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  white-space: nowrap;
+  user-select: none;
+}
+
+.gdrive-filter-chip:hover {
+  opacity: 1;
+  background: color-mix(in srgb, var(--fg) 10%, transparent);
+  transform: translateY(-1px);
+}
+
+.gdrive-filter-chip.active {
+  opacity: 1;
+  background: color-mix(in srgb, var(--brand-color, #e06c75) 15%, transparent);
+  border-color: var(--brand-color, #e06c75);
+  color: var(--brand-color, #e06c75);
+  font-weight: 600;
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--brand-color, #e06c75) 15%, transparent);
+}
+
+/* View Mode Switcher Toggle */
+.gdrive-view-toggle {
+  display: flex;
+  height: 30px;
+  box-sizing: border-box;
+  background: transparent;
+  border: none;
+  padding: 0;
+  gap: 4px;
+  align-items: center;
+}
+
+.gdrive-view-btn {
+  width: 28px;
+  height: 28px;
+  box-sizing: border-box;
+  background: color-mix(in srgb, var(--panel) 60%, var(--bg));
+  border: 1px solid var(--border);
+  color: var(--fg);
+  opacity: 0.6;
+  padding: 0;
+  border-radius: 8px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.18s ease;
+}
+
+.gdrive-view-btn:hover {
+  opacity: 1;
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  border-color: color-mix(in srgb, var(--fg) 20%, transparent);
+}
+
+.gdrive-view-btn.active {
+  opacity: 1;
+  background: color-mix(in srgb, var(--brand-color, #4285f4) 15%, transparent);
+  border-color: var(--brand-color, #4285f4);
+  color: var(--brand-color, #4285f4);
+}
+
+/* ── Breadcrumbs ── */
+.gdrive-breadcrumbs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 0;
+  font-size: 12px;
+  overflow-x: auto;
+  flex-shrink: 0;
+  scrollbar-width: none;
+}
+.gdrive-breadcrumbs::-webkit-scrollbar { display: none; }
+
+.gdrive-breadcrumb {
+  background: none;
+  border: none;
+  color: var(--fg);
+  opacity: 0.65;
+  font-size: 12px;
+  cursor: pointer;
+  padding: 3px 8px;
+  border-radius: 6px;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+.gdrive-breadcrumb:hover {
+  opacity: 1;
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+}
+.gdrive-breadcrumb.active {
+  opacity: 1;
+  font-weight: 600;
+  cursor: default;
+}
+.gdrive-breadcrumb-sep {
+  opacity: 0.3;
+  font-size: 10px;
+  user-select: none;
+}
+
+/* ── File Grid View (Card Layout) ── */
+.gdrive-file-container {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 2px;
+  min-height: 0;
+  position: relative;
+}
+
+.gdrive-file-container::-webkit-scrollbar { width: 6px; }
+.gdrive-file-container::-webkit-scrollbar-track { background: transparent; }
+.gdrive-file-container::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--fg) 12%, transparent);
+  border-radius: 3px;
+}
+
+/* Grid View */
+.gdrive-file-container.view-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
+  gap: 14px;
+  align-content: start;
+  padding: 4px 2px;
+}
+
+.gdrive-grid-card {
+  background: color-mix(in srgb, var(--panel) 50%, var(--bg));
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  cursor: pointer;
+  position: relative;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  user-select: none;
+}
+
+.gdrive-grid-card:hover {
+  background: color-mix(in srgb, var(--panel) 80%, var(--bg));
+  border-color: var(--brand-color, var(--red, #e06c75));
+  transform: translateY(-2px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.15);
+}
+
+.gdrive-grid-card-icon {
+  height: 96px;
+  border-radius: 8px;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+}
+
+.gdrive-grid-card-icon img.thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 6px;
+}
+
+.gdrive-grid-card-icon svg {
+  width: 64px;
+  height: 64px;
+}
+
+.gdrive-grid-card-name {
+  font-size: 12px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg);
+}
+
+.gdrive-grid-card-meta {
+  font-size: 10.5px;
+  opacity: 0.45;
+  display: flex;
+  justify-content: space-between;
+}
+
+.gdrive-grid-card-star {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: none;
+  border: none;
+  color: #f9e2af;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.gdrive-grid-card:hover .gdrive-grid-card-star,
+.gdrive-grid-card-star.starred {
+  opacity: 1;
+}
+
+/* List View (Table / Row Layout) */
+.gdrive-file-container.view-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.gdrive-file-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  background: color-mix(in srgb, var(--panel) 30%, var(--bg));
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  position: relative;
+}
+
+.gdrive-file-item:hover {
+  background: color-mix(in srgb, var(--panel) 65%, var(--bg));
+  border-color: var(--brand-color, var(--red, #e06c75));
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+
+.gdrive-file-icon {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gdrive-file-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.gdrive-file-name {
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gdrive-file-meta {
+  font-size: 11px;
+  opacity: 0.45;
+  white-space: nowrap;
+}
+
+.gdrive-file-actions {
+  display: flex;
+  gap: 2px;
+  flex-shrink: 0;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  align-items: center;
+}
+
+.gdrive-file-item:hover .gdrive-file-actions,
+.gdrive-grid-card:hover .gdrive-file-actions {
+  opacity: 1;
+}
+
+.gdrive-grid-actions {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  backdrop-filter: none;
+  box-shadow: none;
+  gap: 2px;
+  z-index: 5;
+}
+
+.gdrive-file-actions .gdrive-btn,
+.gdrive-grid-actions .gdrive-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  color: var(--fg);
+  opacity: 0.6;
+  transition: all 0.15s ease;
+}
+
+.gdrive-file-actions .gdrive-btn:hover,
+.gdrive-grid-actions .gdrive-btn:hover {
+  opacity: 1;
+  background: color-mix(in srgb, var(--fg) 10%, transparent) !important;
+  transform: scale(1.08);
+}
+
+.gdrive-file-actions .gdrive-btn.danger:hover,
+.gdrive-grid-actions .gdrive-btn.danger:hover {
+  color: var(--red, #e06c75);
+  background: color-mix(in srgb, var(--red, #e06c75) 15%, transparent) !important;
+}
+
+.gdrive-file-actions .gdrive-btn[data-action="open-drive"]:hover,
+.gdrive-grid-actions .gdrive-btn[data-action="open-drive"]:hover {
+  color: var(--brand-color, #4285f4);
+  background: color-mix(in srgb, var(--brand-color, #4285f4) 15%, transparent) !important;
+}
+
+.gdrive-file-actions .gdrive-btn svg,
+.gdrive-grid-actions .gdrive-btn svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+/* Icon Colors */
+.gdrive-file-icon svg.icon-folder { color: #f9e2af; fill: #f9e2af; }
+.gdrive-file-icon svg.icon-image { color: #cba6f7; }
+.gdrive-file-icon svg.icon-pdf { color: #f38ba8; }
+.gdrive-file-icon svg.icon-sheet { color: #a6e3a1; }
+.gdrive-file-icon svg.icon-slide { color: #fab387; }
+.gdrive-file-icon svg.icon-doc { color: #89b4fa; }
+.gdrive-file-icon svg.icon-file { color: #94e2d5; }
+
+/* ── Compact Proportional Box Buttons & Actions ── */
+.gdrive-btn {
+  height: 30px;
+  box-sizing: border-box;
+  background: color-mix(in srgb, var(--brand-color, var(--red, #e06c75)) 12%, var(--panel, #1e1e2e));
+  color: var(--brand-color, var(--red, #e06c75));
+  border: 1px solid color-mix(in srgb, var(--brand-color, var(--red, #e06c75)) 30%, transparent);
+  border-radius: 8px;
+  padding: 0 12px;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.gdrive-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--brand-color, var(--red, #e06c75)) 22%, var(--panel, #1e1e2e));
+  border-color: var(--brand-color, var(--red, #e06c75));
+  transform: translateY(-1px);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--brand-color, var(--red, #e06c75)) 15%, transparent);
+}
+
+.gdrive-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none !important;
+  box-shadow: none !important;
+}
+
+.gdrive-btn.outline {
+  background: color-mix(in srgb, var(--panel) 40%, var(--bg));
+  border: 1px solid var(--border);
+  color: var(--fg);
+}
+
+.gdrive-btn.outline:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  border-color: color-mix(in srgb, var(--fg) 25%, transparent);
+  color: var(--fg);
+}
+
+.gdrive-btn.sm {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 11px;
+  border-radius: 7px;
+}
+
+.gdrive-btn.danger {
+  background: color-mix(in srgb, var(--accent-error, #f38ba8) 12%, var(--panel, #1e1e2e));
+  border: 1px solid color-mix(in srgb, var(--accent-error, #f38ba8) 30%, transparent);
+  color: var(--accent-error, #f38ba8);
+}
+
+.gdrive-btn.danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent-error, #f38ba8) 22%, var(--panel, #1e1e2e));
+  border-color: var(--accent-error, #f38ba8);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent-error, #f38ba8) 15%, transparent);
+}
+
+/* ── Drag & Drop Zone Overlay ── */
+.gdrive-drop-zone {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--panel) 90%, var(--bg));
+  border: 2px dashed var(--brand-color, var(--red, #e06c75));
+  border-radius: 12px;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--brand-color, var(--red, #e06c75));
+  font-size: 14px;
+  font-weight: 600;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.gdrive-drop-zone.active {
+  opacity: 1;
+}
+
+/* ── Setup / Credentials View ── */
+.gdrive-setup {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px;
+  max-width: 540px;
+  margin: 0 auto;
+}
+
+.gdrive-setup-info {
+  font-size: 13px;
+  opacity: 0.75;
+  line-height: 1.6;
+}
+
+.gdrive-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.gdrive-field label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  opacity: 0.6;
+}
+
+.gdrive-field input {
+  background: color-mix(in srgb, var(--panel) 60%, var(--bg));
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  color: var(--fg);
+  font-size: 13px;
+  outline: none;
+}
+
+.gdrive-field input:focus {
+  border-color: var(--brand-color, var(--red, #e06c75));
+}
+
+.gdrive-setup-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+/* ── Empty & Loading States ── */
+.gdrive-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 60px 20px;
+  opacity: 0.55;
+  font-size: 13px;
+  text-align: center;
+  grid-column: 1 / -1;
+}
+
+.gdrive-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px;
+  gap: 8px;
+  font-size: 13px;
+  opacity: 0.6;
+  grid-column: 1 / -1;
+}
+
+@keyframes gdrive-spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.gdrive-spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid color-mix(in srgb, var(--fg) 20%, transparent);
+  border-radius: 50%;
+  border-top-color: var(--brand-color, var(--red, #e06c75));
+  animation: gdrive-spin 0.7s linear infinite;
+}
+
+/* ── Import Toast ── */
+.gdrive-toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%) translateY(80px);
+  background: color-mix(in srgb, var(--panel) 95%, var(--bg));
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 18px;
+  font-size: 13px;
+  color: var(--fg);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+  z-index: 100001;
+  opacity: 0;
+  transition: transform 0.3s cubic-bezier(0.34,1.56,0.64,1), opacity 0.3s;
+  pointer-events: none;
+}
+
+.gdrive-toast.visible {
+  transform: translateX(-50%) translateY(0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* ── Responsive Mobile ── */
+@media (max-width: 680px) {
+  .gdrive-cloud-sidebar {
+    width: 60px;
+    padding: 8px 4px;
+  }
+  .gdrive-nav-item span { display: none; }
+  .gdrive-sidebar-storage { display: none; }
+  .gdrive-file-container.view-grid {
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  }
+}
+
+/* ── Navigation Tabs (My Drive / Trash) ── */
+.gdrive-nav-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: transparent;
+  padding: 0;
+  border: none;
+  height: 30px;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.gdrive-nav-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.gdrive-nav-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 10px;
+  height: 28px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--fg);
+  opacity: 0.7;
+  background: color-mix(in srgb, var(--panel) 60%, var(--bg));
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: all 0.18s ease;
+  white-space: nowrap;
+}
+
+.gdrive-nav-tab:hover {
+  opacity: 1;
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  border-color: color-mix(in srgb, var(--fg) 20%, transparent);
+}
+
+.gdrive-nav-tab.active {
+  opacity: 1;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--brand-color, #4285f4) 15%, transparent);
+  border-color: var(--brand-color, #4285f4);
+  color: var(--brand-color, #4285f4);
+}
+
+/* ── Dropdown Account Selector ── */
+.gdrive-account-bar {
+  display: flex;
+  align-items: center;
+  margin-bottom: 12px;
+  position: relative;
+  z-index: 20;
+}
+
+.gdrive-account-dropdown-wrapper {
+  position: relative;
+  display: inline-block;
+  min-width: 290px;
+  max-width: 440px;
+}
+
+.gdrive-account-dropdown-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 6px 12px;
+  background: color-mix(in srgb, var(--panel) 85%, var(--bg));
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--fg);
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+}
+
+.gdrive-account-dropdown-btn:hover {
+  border-color: color-mix(in srgb, var(--brand-color, #4285f4) 50%, var(--border));
+  background: color-mix(in srgb, var(--panel) 95%, var(--bg));
+  transform: translateY(-1px);
+}
+
+.gdrive-account-dropdown-btn.active {
+  border-color: var(--brand-color, #4285f4);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-color, #4285f4) 20%, transparent);
+}
+
+.gdrive-dropdown-btn-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  overflow: hidden;
+  text-align: left;
+}
+
+.gdrive-dropdown-btn-info {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.gdrive-dropdown-btn-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gdrive-dropdown-btn-sub {
+  font-size: 10.5px;
+  opacity: 0.7;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gdrive-dropdown-chevron {
+  transition: transform 0.25s ease;
+  opacity: 0.7;
+  flex-shrink: 0;
+  margin-left: 10px;
+}
+
+.gdrive-account-dropdown-btn.active .gdrive-dropdown-chevron {
+  transform: rotate(180deg);
+  opacity: 1;
+}
+
+/* Dropdown Menu Panel */
+.gdrive-account-dropdown-menu {
+  display: none;
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 100%;
+  min-width: min(420px, 92vw);
+  max-height: 380px;
+  overflow-y: auto;
+  background: color-mix(in srgb, var(--panel) 98%, var(--bg));
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid color-mix(in srgb, var(--border) 90%, var(--brand-color, #4285f4));
+  border-radius: 12px;
+  padding: 6px;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.4);
+  z-index: 9999 !important;
+  animation: gdriveDropdownFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.gdrive-account-dropdown-menu.open {
+  display: block !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+}
+
+@keyframes gdriveDropdownFadeIn {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.gdrive-dropdown-header {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  color: var(--fg);
+  opacity: 0.5;
+  padding: 6px 10px 4px 10px;
+}
+
+.gdrive-dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  user-select: none;
+}
+
+.gdrive-dropdown-item:hover {
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+}
+
+.gdrive-dropdown-item.active {
+  background: color-mix(in srgb, var(--brand-color, #4285f4) 15%, transparent);
+}
+
+.gdrive-dropdown-item-info {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.gdrive-dropdown-item-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gdrive-dropdown-item-sub {
+  font-size: 10.5px;
+  opacity: 0.7;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-top: 1px;
+}
+
+.gdrive-dropdown-check {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--brand-color, #4285f4);
+  margin-right: 4px;
+}
+
+.gdrive-dropdown-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.gdrive-account-reauth-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 8px;
+  border-radius: 12px;
+  border: 1px solid var(--brand-color, #4285f4);
+  background: color-mix(in srgb, var(--brand-color, #4285f4) 15%, transparent);
+  color: var(--brand-color, #4285f4);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.gdrive-account-reauth-btn:hover {
+  background: var(--brand-color, #4285f4);
+  color: #ffffff;
+}
+
+.gdrive-account-reauth-btn.warning {
+  border-color: #f39c12;
+  background: color-mix(in srgb, #f39c12 20%, transparent);
+  color: #f39c12;
+  animation: gdrive-pulse-auth 2s infinite;
+}
+
+.gdrive-account-reauth-btn.warning:hover {
+  background: #f39c12;
+  color: #ffffff;
+}
+
+@keyframes gdrive-pulse-auth {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(243, 156, 18, 0.4); }
+  50% { box-shadow: 0 0 0 4px rgba(243, 156, 18, 0); }
+}
+
+.gdrive-account-disconnect-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--accent-error, #d93025) 45%, var(--border));
+  background: color-mix(in srgb, var(--accent-error, #d93025) 12%, transparent);
+  color: var(--accent-error, #d93025);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.gdrive-account-disconnect-btn:hover {
+  background: #d93025;
+  border-color: #d93025;
+  color: #ffffff;
+}
+
+.gdrive-account-disconnect-btn:focus-visible {
+  outline: 2px solid var(--accent-error, #d93025);
+  outline-offset: 2px;
+}
+
+.gdrive-dropdown-divider {
+  height: 1px;
+  background: var(--border);
+  margin: 4px 0;
+}
+
+.gdrive-dropdown-add-item:hover {
+  background: color-mix(in srgb, var(--brand-color, #4285f4) 12%, transparent);
+}
+
+.gdrive-add-avatar {
+  border: 1px dashed var(--brand-color, #4285f4);
+  background: color-mix(in srgb, var(--brand-color, #4285f4) 12%, transparent);
+  color: var(--brand-color, #4285f4);
+}
+
+button.gdrive-dropdown-config-item {
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.gdrive-dropdown-config-item:hover {
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+}
+
+button.gdrive-dropdown-config-item:focus-visible {
+  outline: 2px solid var(--brand-color, #4285f4);
+  outline-offset: -2px;
+}
+
+.gdrive-config-avatar {
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  color: var(--fg);
+}
+
+.gdrive-setup-info code {
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
+  font-size: 12px;
+  word-break: break-all;
+}
+
+/* ── Union Pool Chip & Badge ── */
+.gdrive-union-chip {
+  background: linear-gradient(135deg, color-mix(in srgb, #4285f4 12%, transparent), color-mix(in srgb, #34a853 12%, transparent));
+  border-color: color-mix(in srgb, #4285f4 40%, transparent);
+}
+
+.gdrive-union-chip:hover {
+  border-color: #4285f4;
+  background: linear-gradient(135deg, color-mix(in srgb, #4285f4 20%, transparent), color-mix(in srgb, #34a853 20%, transparent));
+}
+
+.gdrive-union-chip.active {
+  background: linear-gradient(135deg, color-mix(in srgb, #4285f4 25%, transparent), color-mix(in srgb, #34a853 25%, transparent));
+  border-color: #4285f4;
+  box-shadow: 0 2px 10px rgba(66, 133, 244, 0.25);
+}
+
+.gdrive-union-avatar {
+  background: linear-gradient(135deg, #4285f4, #34a853, #fbbc05, #ea4335) !important;
+  font-size: 10px;
+}
+
+.gdrive-union-count-badge {
+  font-size: 9.5px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 8px;
+  background: color-mix(in srgb, #4285f4 20%, transparent);
+  color: #4285f4;
+  margin-left: 2px;
+}
+
+/* ── File Account Badge ── */
+.gdrive-file-account-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--fg);
+  opacity: 0.85;
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+  border-radius: 4px;
+  padding: 1px 6px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-top: 4px;
+}
+
+.gdrive-file-account-badge.list-badge {
+  margin-top: 0;
+  margin-left: 6px;
+  font-size: 9.5px;
+  padding: 0 5px;
+  height: 16px;
+  line-height: 16px;
+}
+
+.gdrive-badge-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #4285f4;
+  flex-shrink: 0;
+}
+
+.gdrive-badge-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gdrive-breadcrumb-acc {
+  font-size: 11px;
+  opacity: 0.65;
+  color: var(--brand-color, #4285f4);
+  font-weight: 500;
+}
+
+/* ── Storage Progress HUD & Segments ── */
+.gdrive-bottom-storage-progress-bg {
+  display: flex;
+  height: 7px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--fg) 10%, transparent);
+  overflow: hidden;
+  position: relative;
+}
+
+.gdrive-storage-segment {
+  height: 100%;
+  transition: width 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.gdrive-storage-segment:hover {
+  filter: brightness(1.2);
+}
+
+/* ── Storage Breakdown ── */
+.gdrive-storage-breakdown {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.gdrive-storage-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  padding: 3px 8px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--panel) 80%, var(--bg));
+  border: 1px solid var(--border);
+  color: var(--fg);
+  opacity: 0.85;
+  transition: all 0.2s ease;
+}
+
+.gdrive-storage-chip:hover {
+  opacity: 1;
+  border-color: color-mix(in srgb, var(--fg) 25%, transparent);
+  transform: translateY(-1px);
+}
+
+.gdrive-storage-chip-name {
+  opacity: 0.8;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Shared with me: Owner Badge ── */
+.gdrive-file-owner-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 500;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--panel) 80%, var(--bg));
+  border: 1px solid var(--border);
+  color: var(--fg);
+  opacity: 0.85;
+  margin-top: 4px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Google Foto Toolbar & Sub-bar ── */
+.gdrive-cloud-main.photos-mode {
+  padding: 10px 18px 16px;
+  gap: 10px;
+}
+
+.gdrive-photos-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 14px;
+  background: color-mix(in srgb, var(--panel) 50%, var(--bg));
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  flex-shrink: 0;
+  font-size: 11.5px;
+  flex-wrap: wrap;
+}
+
+.gdrive-photos-toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.gdrive-photos-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+}
+
+.gdrive-photos-account-filter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--fg);
+  font-size: 11.5px;
+}
+
+.gdrive-photos-account-filter label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  opacity: 0.8;
+  font-weight: 500;
+}
+
+.gdrive-photos-select {
+  background: color-mix(in srgb, var(--panel) 85%, var(--bg));
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--fg);
+  font-size: 11.5px;
+  padding: 3px 8px;
+  outline: none;
+  cursor: pointer;
+}
+
+.gdrive-photos-select:focus {
+  border-color: var(--brand-color, #4285f4);
+}
+
+.gdrive-photos-type-chips {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.gdrive-photos-size-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: color-mix(in srgb, var(--panel) 70%, var(--bg));
+  padding: 2px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+}
+
+.gdrive-photos-size-btn {
+  width: 24px;
+  height: 22px;
+  border-radius: 4px;
+  border: none;
+  background: transparent;
+  color: var(--fg);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  opacity: 0.6;
+  transition: all 0.15s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gdrive-photos-size-btn:hover {
+  opacity: 1;
+  background: color-mix(in srgb, var(--fg) 10%, transparent);
+}
+
+.gdrive-photos-size-btn.active {
+  opacity: 1;
+  background: var(--brand-color, #4285f4);
+  color: #fff;
+  box-shadow: 0 1px 4px rgba(66, 133, 244, 0.4);
+}
+
+.gdrive-photos-count {
+  font-size: 11.5px;
+  opacity: 0.7;
+  font-weight: 500;
+}
+
+/* ── Google Foto Timeline & Gallery ── */
+.gdrive-file-container.view-photos {
+  display: flex !important;
+  flex-direction: column !important;
+  grid-template-columns: none !important;
+  width: 100% !important;
+  height: 100% !important;
+  flex: 1 1 0% !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  padding: 0 !important;
+  gap: 0 !important;
+}
+
+.gdrive-photos-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 8px 4px 24px;
+  width: 100%;
+  box-sizing: border-box;
+  flex: 1;
+}
+
+.gdrive-photos-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gdrive-photos-group-header {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 8px 6px;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  backdrop-filter: blur(10px);
+  border-radius: 6px;
+}
+
+.gdrive-photos-group-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.gdrive-photos-group-count {
+  font-size: 11.5px;
+  opacity: 0.6;
+}
+
+.gdrive-photos-grid {
+  display: grid;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.gdrive-photos-grid.size-sm {
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 8px;
+}
+
+.gdrive-photos-grid.size-md,
+.gdrive-photos-grid:not(.size-sm):not(.size-lg) {
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+.gdrive-photos-grid.size-lg {
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 768px) {
+  .gdrive-photos-grid.size-md,
+  .gdrive-photos-grid:not(.size-sm):not(.size-lg) {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 8px;
+  }
+  .gdrive-photos-grid.size-lg {
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 10px;
+  }
+}
+
+@media (max-width: 480px) {
+  .gdrive-photos-grid.size-sm,
+  .gdrive-photos-grid.size-md,
+  .gdrive-photos-grid:not(.size-sm):not(.size-lg) {
+    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+    gap: 6px;
+  }
+  .gdrive-photos-grid.size-lg {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 8px;
+  }
+}
+
+.gdrive-photo-card {
+  position: relative;
+  border-radius: 10px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--panel) 60%, var(--bg));
+  border: 1px solid var(--border);
+  cursor: pointer;
+  aspect-ratio: 1;
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.22s cubic-bezier(0.2, 1, 0.3, 1), box-shadow 0.22s ease, border-color 0.22s ease;
+}
+
+.gdrive-photo-card:hover {
+  transform: translateY(-3px) scale(1.02);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.4);
+  border-color: var(--brand-color, #4285f4);
+  z-index: 5;
+}
+
+.gdrive-photo-thumb-wrapper {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--panel) 80%, #000);
+}
+
+.gdrive-photo-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.35s cubic-bezier(0.2, 1, 0.3, 1);
+}
+
+.gdrive-photo-card:hover .gdrive-photo-thumb {
+  transform: scale(1.06);
+}
+  transform: scale(1.05);
+}
+
+.gdrive-photo-thumb-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--fg);
+  opacity: 0.4;
+  width: 100%;
+  height: 100%;
+}
+
+.gdrive-photo-video-icon {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  pointer-events: none;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  transition: transform 0.2s ease;
+}
+
+.gdrive-photo-card:hover .gdrive-photo-video-icon {
+  transform: scale(1.1);
+  background: var(--brand-color, #4285f4);
+  border-color: var(--brand-color, #4285f4);
+}
+
+.gdrive-photo-duration {
+  position: absolute;
+  bottom: 6px;
+  right: 6px;
+  font-size: 10px;
+  font-weight: 600;
+  background: rgba(0, 0, 0, 0.75);
+  padding: 2px 5px;
+  border-radius: 4px;
+  color: #fff;
+  pointer-events: none;
+}
+
+.gdrive-photo-account-tag {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+  text-transform: uppercase;
+}
+
+.gdrive-photo-card-info {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 24px 8px 6px;
+  background: linear-gradient(to top, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.4) 60%, transparent 100%);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  pointer-events: none;
+}
+
+.gdrive-photo-card:hover .gdrive-photo-card-info {
+  opacity: 1;
+}
+
+.gdrive-photo-card-name {
+  font-size: 11px;
+  font-weight: 500;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+}
+
+.gdrive-photos-loadmore-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 0 10px;
+}
+
+.gdrive-photos-loadmore-btn {
+  height: 34px;
+  padding: 0 20px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 17px;
+}
+
+.gdrive-photos-end-wrap {
+  text-align: center;
+  padding: 20px 0 10px;
+  font-size: 12px;
+  opacity: 0.6;
+}
+
+/* ── Lightbox Modal ── */
+.gdrive-lightbox-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 999999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: gdriveFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.gdrive-lightbox-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.9);
+  backdrop-filter: blur(16px);
+}
+
+.gdrive-lightbox-container {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  z-index: 1;
+}
+
+.gdrive-lightbox-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 20px;
+  background: linear-gradient(to bottom, rgba(0,0,0,0.85) 0%, transparent 100%);
+  z-index: 10;
+  color: #fff;
+}
+
+.gdrive-lightbox-counter {
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.8;
+}
+
+.gdrive-lightbox-filename {
+  font-size: 13px;
+  font-weight: 600;
+  max-width: 50vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gdrive-lightbox-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gdrive-lightbox-btn {
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: #fff;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.gdrive-lightbox-btn:hover {
+  background: rgba(255, 255, 255, 0.25);
+  transform: translateY(-1px);
+}
+
+.gdrive-lightbox-btn.danger:hover {
+  background: #e06c75;
+  border-color: #e06c75;
+}
+
+.gdrive-lightbox-body {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.gdrive-lightbox-nav-btn {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 10;
+  transition: all 0.2s ease;
+}
+
+.gdrive-lightbox-nav-btn.prev {
+  left: 20px;
+}
+
+.gdrive-lightbox-nav-btn.next {
+  right: 20px;
+}
+
+.gdrive-lightbox-nav-btn:hover {
+  background: rgba(255, 255, 255, 0.25);
+  transform: translateY(-50%) scale(1.08);
+}
+
+.gdrive-lightbox-stage {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 20px 80px;
+  box-sizing: border-box;
+}
+
+.gdrive-lightbox-image {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 6px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
+  transition: transform 0.2s ease;
+  user-select: none;
+}
+
+.gdrive-lightbox-video-frame {
+  width: min(1000px, 90vw);
+  height: min(600px, 75vh);
+  border: none;
+  border-radius: 10px;
+  background: #000;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
+}
+
+.gdrive-lightbox-sidebar {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 320px;
+  background: rgba(18, 22, 28, 0.95);
+  backdrop-filter: blur(20px);
+  border-left: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 20px;
+  z-index: 15;
+  transform: translateX(0);
+  transition: transform 0.3s cubic-bezier(0.2, 1, 0.3, 1);
+  box-sizing: border-box;
+  overflow-y: auto;
+}
+
+.gdrive-lightbox-sidebar.hidden {
+  transform: translateX(100%);
+  pointer-events: none;
+}
+
+.gdrive-lightbox-sidebar-title {
+  font-size: 14px;
+  font-weight: 700;
+  margin-bottom: 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  padding-bottom: 10px;
+  color: #fff;
+}
+
+.gdrive-lightbox-meta-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  font-size: 12px;
+  color: #fff;
+}
+
+.gdrive-lightbox-meta-row .lbl {
+  opacity: 0.65;
+  flex-shrink: 0;
+}
+
+.gdrive-lightbox-meta-row .val {
+  font-weight: 500;
+  text-align: right;
+  word-break: break-all;
+}
+
+/* ── Folder Sync (3-Way Local <-> Google Drive) ── */
+.gdrive-sync-tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: #d97706;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.gdrive-sync-tab-badge[hidden] {
+  display: none !important;
+}
+
+.gdrive-sync-subbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.gdrive-sync-subbar-info {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--fg);
+}
+
+.gdrive-sync-subbar-info span {
+  opacity: 0.72;
+}
+
+.gdrive-sync-subbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gdrive-file-container.view-sync {
+  display: block;
+  overflow-y: auto;
+}
+
+.gdrive-sync-empty {
+  min-height: 240px;
+  text-align: center;
+  flex-direction: column;
+}
+
+.gdrive-sync-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 2px 0 16px;
+}
+
+.gdrive-sync-card {
+  background: color-mix(in srgb, var(--panel) 88%, var(--bg));
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gdrive-sync-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.gdrive-sync-card-meta {
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.gdrive-sync-card-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--fg);
+  word-break: break-word;
+}
+
+.gdrive-sync-card-sub {
+  font-size: 11.5px;
+  color: var(--fg);
+  opacity: 0.72;
+  margin-top: 4px;
+  line-height: 1.4;
+}
+
+.gdrive-sync-card-error {
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: var(--accent-error, #d93025);
+  word-break: break-word;
+}
+
+.gdrive-sync-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.gdrive-sync-status {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  color: var(--fg);
+}
+
+.gdrive-sync-status.status-syncing {
+  border-color: var(--brand-color, #4285f4);
+  color: var(--brand-color, #4285f4);
+}
+
+.gdrive-sync-status.status-conflict,
+.gdrive-sync-status.status-blocked {
+  border-color: #d97706;
+  color: #d97706;
+}
+
+.gdrive-sync-status.status-error {
+  border-color: var(--accent-error, #d93025);
+  color: var(--accent-error, #d93025);
+}
+
+.gdrive-sync-conflicts {
+  border: 1px solid color-mix(in srgb, #d97706 45%, var(--border));
+  background: color-mix(in srgb, #d97706 8%, transparent);
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gdrive-sync-conflicts-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #d97706;
+}
+
+.gdrive-sync-conflict-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 6px;
+  border-top: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+}
+
+.gdrive-sync-conflict-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11.5px;
+  min-width: 0;
+}
+
+.gdrive-sync-conflict-info span {
+  opacity: 0.72;
+}
+
+.gdrive-sync-conflict-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.gdrive-sync-logs {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--fg);
+  opacity: 0.72;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* Modal */
+.gdrive-sync-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10050;
+  background: rgba(0, 0, 0, 0.58);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.gdrive-sync-modal {
+  width: min(560px, 96vw);
+  max-height: 90vh;
+  overflow-y: auto;
+  background: var(--panel, #1e1e2e);
+  color: var(--fg, #e6edf3);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.gdrive-sync-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.gdrive-sync-modal-head h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.gdrive-sync-remote-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.gdrive-sync-remote-head code {
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
+  font-size: 11.5px;
+}
+
+.gdrive-sync-dir-list {
+  max-height: 150px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+  display: flex;
+  flex-direction: column;
+}
+
+.gdrive-sync-dir-row {
+  width: 100%;
+  border: none;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent);
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  padding: 7px 10px;
+  cursor: pointer;
+}
+
+.gdrive-sync-dir-row:last-child {
+  border-bottom: none;
+}
+
+.gdrive-sync-dir-row:hover {
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+}
+
+.gdrive-sync-dir-row:focus-visible {
+  outline: 2px solid var(--brand-color, #4285f4);
+  outline-offset: -2px;
+}
+
+.gdrive-sync-dir-empty {
+  padding: 10px;
+  font-size: 11.5px;
+  opacity: 0.7;
+}
+
+.gdrive-sync-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.gdrive-sync-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 6px;
+}
+
+.gdrive-sync-modal .gdrive-field select,
+.gdrive-sync-modal .gdrive-field input[type="text"] {
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 12.5px;
+}
+
+.gdrive-sync-pool-breakdown {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.gdrive-sync-pool-chip {
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--fg) 5%, transparent);
+  color: var(--fg);
+  opacity: 0.85;
+}

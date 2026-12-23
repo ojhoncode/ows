@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 180" width="340" height="180">
+  <defs>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="1" dy="2" stdDeviation="2" flood-color="#000000" flood-opacity="0.8"/>
+    </filter>
+  </defs>
+  <!-- Komdigi Symbol (Geometric digital node cross) -->
+  <g transform="translate(130, 10) scale(0.9)" filter="url(#shadow)">
+    <!-- Top-Left block: Cyan -->
+    <path d="M 12 0 L 32 0 C 38 0 42 4 42 10 L 42 22 L 30 22 C 24 22 20 18 20 12 L 20 0 Z" fill="#00B4D8"/>
+    <rect x="0" y="14" width="18" height="24" rx="5" fill="#00B4D8"/>
+    
+    <!-- Top-Right block: Deep Red/Orange -->
+    <rect x="48" y="0" width="22" height="24" rx="5" fill="#E63946"/>
+    <path d="M 72 10 L 72 32 C 72 38 68 42 62 42 L 50 42 L 50 28 C 50 22 54 18 60 18 L 72 18 Z" fill="#E63946"/>
+    
+    <!-- Bottom-Left block: Navy / Royal Blue -->
+    <path d="M 0 44 L 0 66 C 0 72 4 76 10 76 L 24 76 L 24 62 C 24 56 20 52 14 52 L 0 52 Z" fill="#0077B6"/>
+    <rect x="16" y="38" width="24" height="20" rx="5" fill="#0096C7"/>
+    
+    <!-- Bottom-Right block: Sky Blue / Cyan -->
+    <rect x="48" y="48" width="22" height="28" rx="6" fill="#00B4D8"/>
+    <path d="M 72 48 L 90 48 C 96 48 100 52 100 58 L 100 70 L 86 70 C 80 70 76 66 76 60 L 76 48 Z" fill="#03045E"/>
+  </g>
+
+  <!-- Typography with drop shadow -->
+  <g filter="url(#shadow)" text-anchor="middle" font-family="'Inter', 'Segoe UI', Arial, sans-serif">
+    <!-- Main Title -->
+    <text x="170" y="118" font-size="28" font-weight="900" fill="#FFFFFF" letter-spacing="1.5">KOMDIGI</text>
+    <!-- Subtitle Line 1 -->
+    <text x="170" y="140" font-size="11" font-weight="600" fill="#F0F4F8" letter-spacing="0.3">Kementerian Komunikasi dan Digital</text>
+    <!-- Subtitle Line 2 -->
+    <text x="170" y="156" font-size="10.5" font-weight="500" fill="#E2E8F0" letter-spacing="0.2">Republik Indonesia</text>
+  </g>
+</svg>
+

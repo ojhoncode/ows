@@ -1,0 +1,368 @@
+/* ==========================================================================
+   Gallery Editor — Google Pixel Material 3 Restyle (Adaptive Dark / Light)
+   Flat tonal surfaces, zero backdrop-filter blur, zero glow slop.
+   ========================================================================== */
+
+#gallery-editor-container.gallery-editor,
+.gallery-editor {
+  background: var(--bg, var(--md-sys-color-surface, #111318)) !important;
+  color: var(--fg, var(--md-sys-color-on-surface, #e2e2e9)) !important;
+  font-family: var(--font-family, 'Inter', system-ui, -apple-system, sans-serif);
+}
+
+/* ── Topbar ── */
+.gallery-editor .ge-topbar {
+  background: var(--md-sys-color-surface-container, var(--panel, #1d2024)) !important;
+  border-bottom: 1px solid var(--border, var(--md-sys-color-outline-variant, #44474e)) !important;
+  padding: 6px 12px !important;
+  gap: 8px !important;
+  min-height: 48px !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
+.gallery-editor .ge-topbar-left,
+.gallery-editor .ge-topbar-right {
+  gap: 5px !important;
+  align-items: center !important;
+}
+
+.gallery-editor .ge-topbar-sep {
+  background: var(--border, var(--md-sys-color-outline-variant, #44474e)) !important;
+  opacity: 0.7;
+  height: 20px;
+}
+
+.gallery-editor .ge-close-editor-btn {
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  color: var(--md-sys-color-on-surface-variant, var(--fg)) !important;
+}
+
+.gallery-editor .ge-close-editor-btn:hover {
+  background: var(--md-sys-state-hover, rgba(128, 128, 128, 0.14)) !important;
+  color: var(--fg) !important;
+}
+
+/* ── Unified Buttons ── */
+.gallery-editor .ge-btn {
+  background: var(--md-sys-color-surface-container-high, var(--panel)) !important;
+  border: 1px solid var(--border, var(--md-sys-color-outline-variant)) !important;
+  color: var(--fg, var(--md-sys-color-on-surface)) !important;
+  border-radius: 10px !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.gallery-editor .ge-btn:hover:not(:disabled) {
+  background: var(--md-sys-color-surface-container-highest, var(--panel)) !important;
+  border-color: var(--md-sys-color-outline, var(--border)) !important;
+}
+
+.gallery-editor .ge-btn:disabled {
+  opacity: 0.5 !important;
+}
+
+.gallery-editor .ge-btn-primary {
+  background: var(--md-sys-color-primary, #0b57d0) !important;
+  border-color: var(--md-sys-color-primary, #0b57d0) !important;
+  color: var(--md-sys-color-on-primary, #ffffff) !important;
+}
+
+.gallery-editor .ge-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.gallery-editor .ge-btn-ai {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.gallery-editor .ge-btn-ai-mark {
+  font-size: 13px;
+  line-height: 1;
+}
+
+/* ── Editor Body & Left Tool Rail ── */
+.gallery-editor .ge-editor-body {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+
+.gallery-editor .ge-toolbar {
+  width: 72px !important;
+  padding: 10px 6px 14px !important;
+  gap: 4px !important;
+  min-height: 0 !important;
+  height: 100% !important;
+  max-height: 100% !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--md-sys-color-outline-variant, #44474e) transparent;
+  box-sizing: border-box !important;
+  align-items: center;
+  background: var(--md-sys-color-surface-container-low, var(--panel)) !important;
+  border-right: 1px solid var(--border, var(--md-sys-color-outline-variant)) !important;
+  box-shadow: none !important;
+}
+
+.gallery-editor .ge-toolbar::-webkit-scrollbar {
+  width: 4px;
+}
+
+.gallery-editor .ge-toolbar::-webkit-scrollbar-thumb {
+  background: var(--md-sys-color-outline-variant, #44474e);
+  border-radius: 999px;
+}
+
+.gallery-editor .ge-toolbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.gallery-editor .ge-tool-btn {
+  width: 54px !important;
+  min-height: 48px !important;
+  height: auto !important;
+  flex-shrink: 0 !important;
+  border-radius: 12px !important;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  color: var(--md-sys-color-on-surface-variant, var(--fg)) !important;
+  position: relative;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.gallery-editor .ge-tool-btn:hover {
+  background: var(--md-sys-state-hover, rgba(128, 128, 128, 0.12)) !important;
+  color: var(--fg) !important;
+}
+
+.gallery-editor .ge-tool-btn.active {
+  background: var(--md-sys-color-primary-container, #0842a0) !important;
+  color: var(--md-sys-color-on-primary-container, #d3e3fd) !important;
+  border-color: transparent !important;
+}
+
+.gallery-editor .ge-tool-btn .ge-tool-label {
+  font-size: 9.5px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.01em;
+}
+
+.gallery-editor .ge-tool-btn .ge-tool-ai {
+  color: var(--md-sys-color-primary, #a8c7fa) !important;
+  font-size: 10px !important;
+}
+
+.gallery-editor .ge-tool-sep {
+  background: var(--border, var(--md-sys-color-outline-variant)) !important;
+  opacity: 0.55;
+  margin: 4px 10px !important;
+}
+
+/* ── Center Canvas Area ── */
+.gallery-editor .ge-canvas-area {
+  background: var(--md-sys-color-surface-container-lowest, #0c0e13) !important;
+}
+
+:root[data-theme="light"] .gallery-editor .ge-canvas-area {
+  background: #e9ecf3 !important;
+}
+
+.gallery-editor .ge-main-canvas {
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.22) !important;
+}
+
+:root[data-theme="light"] .gallery-editor .ge-main-canvas {
+  box-shadow: 0 4px 18px rgba(17, 19, 24, 0.14) !important;
+}
+
+/* ── Right Inspector Panel ── */
+.gallery-editor .ge-right-panel {
+  background: var(--md-sys-color-surface-container-low, var(--panel)) !important;
+  border-left: 1px solid var(--border, var(--md-sys-color-outline-variant)) !important;
+  box-shadow: none !important;
+}
+
+.gallery-editor .ge-controls {
+  padding: 12px !important;
+  border-bottom: 1px solid var(--border, var(--md-sys-color-outline-variant)) !important;
+  background: transparent !important;
+}
+
+.gallery-editor .ge-section-title {
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.04em !important;
+  text-transform: uppercase !important;
+  color: var(--md-sys-color-on-surface-variant, var(--fg)) !important;
+  margin-bottom: 8px !important;
+}
+
+.gallery-editor .ge-section-divider {
+  border: none !important;
+  border-top: 1px solid var(--border, var(--md-sys-color-outline-variant)) !important;
+  margin: 12px 0 !important;
+  opacity: 0.65;
+}
+
+/* ── Quick Fix & Presets ── */
+.gallery-editor .ge-quick-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.gallery-editor .ge-quick-grid #ge-ai-suggest-run {
+  grid-column: 1 / -1;
+  min-height: 36px;
+}
+
+.gallery-editor .ge-ai-reason {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--md-sys-color-on-primary-container, var(--fg));
+  background: var(--md-sys-color-primary-container, rgba(11, 87, 208, 0.12));
+  border: 1px solid color-mix(in srgb, var(--md-sys-color-primary, #0b57d0) 24%, transparent);
+}
+
+.gallery-editor .ge-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.gallery-editor .ge-preset-btn {
+  padding: 6px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 8px;
+  border: 1px solid var(--border, var(--md-sys-color-outline-variant));
+  background: var(--md-sys-color-surface-container-high, var(--panel));
+  color: var(--fg, var(--md-sys-color-on-surface));
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.gallery-editor .ge-preset-btn:hover {
+  border-color: var(--md-sys-color-primary, #0b57d0);
+}
+
+.gallery-editor .ge-preset-btn.active {
+  background: var(--md-sys-color-primary-container, #0842a0);
+  color: var(--md-sys-color-on-primary-container, #d3e3fd);
+  border-color: var(--md-sys-color-primary, #0b57d0);
+}
+
+/* ── Text / Watermark Section ── */
+.gallery-editor .ge-inpaint-prompt {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border, var(--md-sys-color-outline-variant));
+  background: var(--md-sys-color-surface-container-high, var(--bg));
+  color: var(--fg, var(--md-sys-color-on-surface));
+  font-size: 12.5px;
+}
+
+.gallery-editor .ge-inpaint-prompt:focus {
+  outline: 2px solid var(--md-sys-color-primary, #0b57d0);
+  outline-offset: 0;
+  border-color: var(--md-sys-color-primary, #0b57d0);
+}
+
+.gallery-editor .ge-inline-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--fg);
+  cursor: pointer;
+}
+
+/* ── Layers Panel ── */
+.gallery-editor .ge-layers {
+  background: transparent !important;
+}
+
+.gallery-editor .ge-layers-header {
+  padding: 10px 12px !important;
+  border-bottom: 1px solid var(--border, var(--md-sys-color-outline-variant)) !important;
+  background: var(--md-sys-color-surface-container, var(--panel)) !important;
+}
+
+.gallery-editor .ge-layer-row {
+  border-radius: 10px !important;
+  margin: 4px 8px !important;
+  border: 1px solid transparent !important;
+}
+
+.gallery-editor .ge-layer-row.active {
+  background: var(--md-sys-color-primary-container, #0842a0) !important;
+  color: var(--md-sys-color-on-primary-container, #d3e3fd) !important;
+}
+
+/* ── Dropdowns ── */
+.gallery-editor .dropdown {
+  background: var(--md-sys-color-surface-container-high, var(--panel)) !important;
+  border: 1px solid var(--border, var(--md-sys-color-outline-variant)) !important;
+  border-radius: 12px !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: var(--md-sys-elevation-floating, 0 6px 20px rgba(0, 0, 0, 0.28)) !important;
+}
+
+.gallery-editor .ge-btn:focus-visible,
+.gallery-editor .ge-tool-btn:focus-visible,
+.gallery-editor .ge-preset-btn:focus-visible,
+.gallery-editor .ge-close-editor-btn:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary, #0b57d0);
+  outline-offset: 2px;
+}
+
+/* ── Sliders ── */
+.gallery-editor input[type="range"] {
+  accent-color: var(--md-sys-color-primary, #0b57d0);
+}
+
+@media (max-width: 768px) {
+  .gallery-editor .ge-toolbar {
+    width: auto !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    border-right: none !important;
+    border-top: 1px solid var(--border, var(--md-sys-color-outline-variant)) !important;
+  }
+  .gallery-editor .ge-preset-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gallery-editor .ge-btn,
+  .gallery-editor .ge-tool-btn,
+  .gallery-editor .ge-preset-btn {
+    transition: none !important;
+  }
+}

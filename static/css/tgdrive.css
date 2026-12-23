@@ -1,0 +1,729 @@
+/* ==========================================================================
+   Telegram Drive & Folder Sync - Dedicated Window Styles
+   Clean high-contrast surfaces matching OWS variables (--bg, --panel, --fg, --border)
+   ========================================================================== */
+
+:root {
+  --tg-accent: #2aabee;
+  --tg-accent-hover: #229ed9;
+  --tg-accent-soft: rgba(42, 171, 238, 0.14);
+}
+
+.tgdrive-container {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+  position: relative;
+  background: var(--bg, #0d1117);
+  color: var(--fg, #e6edf3);
+  font-family: var(--font-family, system-ui, -apple-system, sans-serif);
+}
+
+.tgdrive-container.hidden {
+  display: none !important;
+}
+
+body.tgdrive-active .chat-container,
+body.tgdrive-active .home-container,
+body.tgdrive-active .cinema-container:not(.cinema-mini-docked),
+body.tgdrive-active .gdrive-container,
+body.tgdrive-active .getanything-container,
+body.tgdrive-active #doc-editor-pane,
+body.tgdrive-active #doc-divider {
+  display: none !important;
+}
+
+.tgdrive-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Loading & Empty States */
+.tgdrive-loading,
+.tgdrive-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 48px 24px;
+  color: var(--muted, #8b949e);
+  text-align: center;
+  flex: 1;
+}
+
+.tgdrive-spinner {
+  width: 24px;
+  height: 24px;
+  border: 2.5px solid var(--border, rgba(255, 255, 255, 0.12));
+  border-top-color: var(--tg-accent);
+  border-radius: 50%;
+  animation: tgSpin 0.8s linear infinite;
+}
+
+@keyframes tgSpin {
+  to { transform: rotate(360deg); }
+}
+
+/* Setup & Login Screen */
+.tgdrive-auth-wrap {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  overflow-y: auto;
+}
+
+.tgdrive-auth-card {
+  width: min(460px, 100%);
+  background: var(--panel, #161b22);
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+  border-radius: 12px;
+  padding: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.tgdrive-auth-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.tgdrive-brand-badge {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: var(--tg-accent-soft);
+  color: var(--tg-accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.tgdrive-auth-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.tgdrive-auth-sub {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--muted, #8b949e);
+}
+
+.tgdrive-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tgdrive-field label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted, #8b949e);
+}
+
+.tgdrive-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.14));
+  background: var(--bg, #0d1117);
+  color: var(--fg);
+  font-size: 13px;
+  outline: none;
+}
+
+.tgdrive-input:focus {
+  border-color: var(--tg-accent);
+}
+
+.tgdrive-tabs {
+  display: flex;
+  gap: 6px;
+  border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+  padding-bottom: 8px;
+}
+
+.tgdrive-tab-btn {
+  flex: 1;
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted, #8b949e);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.tgdrive-tab-btn.active {
+  background: var(--tg-accent-soft);
+  color: var(--tg-accent);
+  border-color: rgba(42, 171, 238, 0.28);
+}
+
+.tgdrive-qr-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 10px;
+  background: var(--bg, #0d1117);
+  border: 1px solid var(--border);
+}
+
+.tgdrive-qr-img {
+  width: 196px;
+  height: 196px;
+  border-radius: 8px;
+  background: #ffffff;
+  padding: 8px;
+}
+
+/* Buttons */
+.tgdrive-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.14));
+  background: var(--panel, #161b22);
+  color: var(--fg);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tgdrive-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--fg) 8%, var(--panel));
+}
+
+.tgdrive-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.tgdrive-btn.primary {
+  background: var(--tg-accent);
+  border-color: var(--tg-accent);
+  color: #ffffff;
+}
+
+.tgdrive-btn.primary:hover:not(:disabled) {
+  background: var(--tg-accent-hover);
+}
+
+.tgdrive-btn.danger {
+  color: #f87171;
+  border-color: rgba(248, 113, 113, 0.35);
+}
+
+.tgdrive-btn.sm {
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+/* Main Workspace Layout */
+.tgdrive-shell {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.tgdrive-rail {
+  width: 256px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--border);
+  background: var(--panel, #161b22);
+  display: flex;
+  flex-direction: column;
+  padding: 14px 12px;
+  gap: 16px;
+  overflow-y: auto;
+}
+
+.tgdrive-account-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+.tgdrive-account-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.tgdrive-account-name {
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tgdrive-account-sub {
+  font-size: 11px;
+  color: var(--muted, #8b949e);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tgdrive-rail-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tgdrive-rail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted, #8b949e);
+}
+
+.tgdrive-nav-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: var(--fg);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  width: 100%;
+}
+
+.tgdrive-nav-item:hover {
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+}
+
+.tgdrive-nav-item.active {
+  background: var(--tg-accent-soft);
+  color: var(--tg-accent);
+  font-weight: 600;
+}
+
+.tgdrive-nav-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.tgdrive-nav-label span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tgdrive-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+.tgdrive-badge.warn {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+/* Main Content Area */
+.tgdrive-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+.tgdrive-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--panel) 86%, transparent);
+  backdrop-filter: blur(10px);
+  flex-wrap: wrap;
+}
+
+.tgdrive-toolbar-left,
+.tgdrive-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tgdrive-folder-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.tgdrive-search-input {
+  width: 220px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 13px;
+  outline: none;
+}
+
+.tgdrive-search-input:focus {
+  border-color: var(--tg-accent);
+}
+
+.tgdrive-content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.tgdrive-dropzone-active::after {
+  content: 'Drop files here to upload to Telegram Drive (max 2 GB)';
+  position: absolute;
+  inset: 12px;
+  border-radius: 12px;
+  border: 2px dashed var(--tg-accent);
+  background: rgba(13, 17, 23, 0.85);
+  color: var(--tg-accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 600;
+  z-index: 40;
+  pointer-events: none;
+}
+
+/* Grid & List File Views */
+.tgdrive-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+  gap: 12px;
+}
+
+.tgdrive-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transition: border-color 0.15s ease;
+}
+
+.tgdrive-card:hover {
+  border-color: color-mix(in srgb, var(--tg-accent) 55%, var(--border));
+}
+
+.tgdrive-card-thumb {
+  height: 124px;
+  background: var(--bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.tgdrive-card-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tgdrive-type-pill {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(13, 17, 23, 0.78);
+  color: #e6edf3;
+}
+
+.tgdrive-card-body {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tgdrive-file-name {
+  font-size: 13px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tgdrive-file-meta {
+  font-size: 11px;
+  color: var(--muted, #8b949e);
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.tgdrive-card-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+  padding-top: 2px;
+}
+
+.tgdrive-btn.icon {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 7px;
+  flex-shrink: 0;
+}
+
+.tgdrive-list-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.tgdrive-list-table th {
+  text-align: left;
+  padding: 8px 10px;
+  font-size: 11px;
+  text-transform: uppercase;
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
+}
+
+.tgdrive-list-table td {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.tgdrive-list-table tr:hover td {
+  background: color-mix(in srgb, var(--fg) 4%, transparent);
+}
+
+/* Folder Sync Cards */
+.tgdrive-sync-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tgdrive-sync-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.tgdrive-status-tag {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 6px;
+  text-transform: capitalize;
+  border: 1px solid var(--border);
+}
+
+.tgdrive-status-tag.idle { color: #34d399; border-color: rgba(52, 211, 153, 0.35); background: rgba(52, 211, 153, 0.1); }
+.tgdrive-status-tag.syncing { color: var(--tg-accent); border-color: rgba(42, 171, 238, 0.35); background: var(--tg-accent-soft); }
+.tgdrive-status-tag.conflict,
+.tgdrive-status-tag.warning { color: #fbbf24; border-color: rgba(245, 158, 11, 0.35); background: rgba(245, 158, 11, 0.12); }
+.tgdrive-status-tag.paused { color: var(--muted); }
+
+.tgdrive-conflict-box {
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  background: rgba(245, 158, 11, 0.08);
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tgdrive-conflict-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 6px;
+  border-top: 1px solid rgba(245, 158, 11, 0.18);
+}
+
+.tgdrive-sync-logs {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  max-height: 140px;
+  overflow-y: auto;
+  color: var(--muted);
+}
+
+/* Modal & Preview */
+.tgdrive-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.68);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2500;
+  padding: 20px;
+}
+
+.tgdrive-modal {
+  width: min(680px, 96vw);
+  max-height: 88vh;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.tgdrive-modal.wide {
+  width: min(940px, 96vw);
+}
+
+.tgdrive-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.tgdrive-modal-body {
+  padding: 16px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tgdrive-dir-list {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.tgdrive-dir-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  font-size: 13px;
+  cursor: pointer;
+  border-bottom: 1px solid var(--border);
+}
+
+.tgdrive-dir-row:hover {
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+}
+
+.tgdrive-transfer-box {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: var(--bg);
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tgdrive-progress-track {
+  height: 5px;
+  border-radius: 4px;
+  background: var(--panel);
+  overflow: hidden;
+}
+
+.tgdrive-progress-fill {
+  height: 100%;
+  background: var(--tg-accent);
+  transition: width 0.2s ease;
+}
+
+@media (max-width: 780px) {
+  .tgdrive-shell {
+    flex-direction: column;
+  }
+  .tgdrive-rail {
+    width: 100%;
+    max-height: 210px;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+}
