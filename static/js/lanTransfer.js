@@ -404,10 +404,12 @@ function _updateInfoUI() {
   if (urlEl) urlEl.textContent = _info.transfer_url || '-';
 
   const pinEl = modal.querySelector('#lan-pin-text');
-  if (pinEl) pinEl.textContent = _info.token || '------';
+  if (pinEl) pinEl.textContent = _info.token || '------------';
 
   const fwChip = modal.querySelector('#lan-firewall-status-chip');
+  const quickActions = modal.querySelector('#lan-quick-actions');
   if (fwChip) fwChip.classList.toggle('hidden', !!_info.firewall_allowed);
+  if (quickActions) quickActions.classList.toggle('hidden', !!_info.firewall_allowed);
 
   const qrImg = modal.querySelector('#lan-qr-img');
   const qrKey = `${_info.active_ip}|${_info.token}`;

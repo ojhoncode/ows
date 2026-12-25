@@ -7,8 +7,11 @@ Provides reverse geocoding and map tile proxy for stamping location metadata ont
 import logging
 import time
 from typing import Dict, Any, Optional
+from urllib.parse import urljoin
 import httpx
 from fastapi import APIRouter, HTTPException, Query, Response
+
+from src.url_security import validate_public_http_url
 
 logger = logging.getLogger(__name__)
 
@@ -193,15 +196,29 @@ def setup_timestamp_routes() -> APIRouter:
         """
         Proxies external logo/images with CORS headers to avoid canvas tainting during export.
         """
-        parsed_url = url.strip()
-        if not (parsed_url.startswith("http://") or parsed_url.startswith("https://")):
-            raise HTTPException(status_code=400, detail="Invalid URL protocol")
+        try:
+            current_url = validate_public_http_url(url.strip())
+        except ValueError:
+            raise HTTPException(status_code=403, detail="URL tidak diizinkan (SSRF protection)")
 
         try:
-            async with httpx.AsyncClient(timeout=10.0, follow_redirects=True, headers={"User-Agent": USER_AGENT}) as client:
-                res = await client.get(parsed_url)
-                if res.status_code != 200:
-                    raise HTTPException(status_code=res.status_code, detail="Failed to fetch image")
+            async with httpx.AsyncClient(timeout=10.0, follow_redirects=False, headers={"User-Agent": USER_AGENT}) as client:
+                res = None
+                for _ in range(4):
+                    res = await client.get(current_url)
+                    if res.status_code in (301, 302, 303, 307, 308):
+                        loc = res.headers.get("location")
+                        if not loc:
+                            break
+                        next_url = urljoin(current_url, loc)
+                        try:
+                            current_url = validate_public_http_url(next_url)
+                        except ValueError:
+                            raise HTTPException(status_code=403, detail="Redirect URL tidak diizinkan (SSRF protection)")
+                        continue
+                    break
+                if res is None or res.status_code != 200:
+                    raise HTTPException(status_code=res.status_code if res is not None else 502, detail="Failed to fetch image")
 
                 content_type = res.headers.get("Content-Type", "image/png").split(";")[0].strip()
                 if not content_type.startswith("image/"):
@@ -216,7 +233,7 @@ def setup_timestamp_routes() -> APIRouter:
                     }
                 )
         except httpx.RequestError as e:
-            logger.warning(f"Image proxy error for {parsed_url}: {e}")
+            logger.warning(f"Image proxy error for {current_url}: {e}")
             raise HTTPException(status_code=502, detail="Failed to reach external image URL")
 
     @router.get("/api/timestamp/ip-location")

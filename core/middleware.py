@@ -123,7 +123,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
                 "img-src 'self' data: blob: https: https://img.youtube.com https://i.ytimg.com https://ssl.gstatic.com https://*.googleusercontent.com; "
                 "media-src 'self' blob: https:; "
                 "connect-src 'self' blob: data: https:; "
-                "frame-src 'self' blob: https: https://www.youtube.com https://*.vidlink.pro https://vidlink.pro https://*.2embed.cc https://www.2embed.cc https://streamsrcs.2embed.cc https://*.multiembed.mov https://multiembed.mov https://*.streamingnow.mov https://streamingnow.mov https://challenges.cloudflare.com https://*.vidsrc.buzz https://*.vidsrc.me https://*.vidsrc.to https://*.2embed.skin https://*.autoembed.cc https://*.superembed.stream; "
+                "frame-src 'self' blob: https://www.youtube.com https://*.vidlink.pro https://vidlink.pro https://*.2embed.cc https://www.2embed.cc https://streamsrcs.2embed.cc https://*.multiembed.mov https://multiembed.mov https://*.streamingnow.mov https://streamingnow.mov https://challenges.cloudflare.com https://*.vidsrc.buzz https://*.vidsrc.me https://*.vidsrc.to https://*.2embed.skin https://*.autoembed.cc https://*.superembed.stream; "
                 "frame-ancestors 'none'"
             )
         return response

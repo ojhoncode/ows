@@ -140,10 +140,27 @@ def build_redeem_candidate_urls(raw_redeem_url: str, base_url: str = IDLIX_BASE_
     return candidates
 
 
-def build_turnstile_html(site_key: str, action: str = "play") -> str:
+def _safe_js_json(val: str) -> str:
+    return (
+        json.dumps(val)
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("&", "\\u0026")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+    )
+
+
+def build_turnstile_html(site_key: str, action: str = "play", nonce: str = "") -> str:
     """Builds visible Cloudflare Turnstile verification HTML for desktop WebView2 or sandbox frame."""
-    quoted_key = json.dumps(site_key or "")
-    quoted_action = json.dumps((action or "play").strip() or "play")
+    raw_key = (site_key or "").strip()
+    raw_action = ((action or "play").strip() or "play")
+    safe_key = raw_key if re.fullmatch(r"[A-Za-z0-9_-]{1,128}", raw_key) else ""
+    safe_action = raw_action if re.fullmatch(r"[A-Za-z0-9_-]{1,64}", raw_action) else "play"
+    safe_nonce = re.sub(r"[^A-Za-z0-9+/=_-]", "", str(nonce or ""))
+    nonce_attr = f' nonce="{safe_nonce}"' if safe_nonce else ""
+    quoted_key = _safe_js_json(safe_key)
+    quoted_action = _safe_js_json(safe_action)
     return f"""<!DOCTYPE html>
 <html lang="id">
 <head>
@@ -221,7 +238,7 @@ def build_turnstile_html(site_key: str, action: str = "play") -> str:
       outline-offset: 2px;
     }}
   </style>
-  <script>
+  <script{nonce_attr}>
     var _delivered = false;
     function _notifyToken(token) {{
       if (_delivered || !token) return;
@@ -319,10 +336,19 @@ def build_turnstile_html(site_key: str, action: str = "play") -> str:
         _notifyError(e && e.message ? e.message : "render_error");
       }}
     }};
+
+    document.addEventListener("DOMContentLoaded", function() {{
+      var reloadBtn = document.getElementById("verify-reload-btn");
+      var cancelBtn = document.getElementById("verify-cancel-btn");
+      var tsScript = document.getElementById("cf-turnstile-script");
+      if (reloadBtn) reloadBtn.addEventListener("click", function() {{ location.reload(); }});
+      if (cancelBtn) cancelBtn.addEventListener("click", function() {{ _cancelVerify(); }});
+      if (tsScript) tsScript.addEventListener("error", function() {{ _notifyError("script_load_failed"); }});
+    }});
   </script>
-  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=onTurnstileReady"
-          async defer
-          onerror="_notifyError('script_load_failed')"></script>
+  <script id="cf-turnstile-script"{nonce_attr}
+          src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=onTurnstileReady"
+          async defer></script>
 </head>
 <body>
   <div class="verify-card" role="dialog" aria-labelledby="verify-title" aria-describedby="verify-desc">
@@ -331,8 +357,8 @@ def build_turnstile_html(site_key: str, action: str = "play") -> str:
     <div id="turnstile-container"></div>
     <div class="verify-status" id="verify-status">Memuat widget verifikasi...</div>
     <div class="verify-actions">
-      <button type="button" class="verify-btn" onclick="location.reload()">Muat Ulang</button>
-      <button type="button" class="verify-btn" onclick="_cancelVerify()">Batalkan</button>
+      <button type="button" class="verify-btn" id="verify-reload-btn">Muat Ulang</button>
+      <button type="button" class="verify-btn" id="verify-cancel-btn">Batalkan</button>
     </div>
   </div>
 </body>

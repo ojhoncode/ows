@@ -3278,9 +3278,15 @@ def find_mpv_binary():
     return shutil.which("mpv.exe" if sys.platform == "win32" else "mpv")
 
 @router.post("/play-mpv")
-async def play_mpv(body: dict = None):
+async def play_mpv(request: Request, body: dict = None):
+    from core.middleware import require_admin
+    require_admin(request)
     body = body or {}
-    slug, ep, mode = body.get("slug", ""), int(body.get("ep", 1)), body.get("mode", "sub")
+    raw_slug = str(body.get("slug", "") or "")
+    slug = re.sub(r"[^A-Za-z0-9_-]", "", raw_slug)[:100]
+    if not slug:
+        return fail("Slug anime tidak valid.")
+    ep, mode = int(body.get("ep", 1)), body.get("mode", "sub")
     quality = body.get("quality") or await get_setting("quality", "best")
     # Opsional: user pilih subtitle spesifik via UI ("sub_url" berisi URL track
     # yang aktif). Backend tetap attach seluruh subtitles[] ke MPV (--sub-file
@@ -3305,7 +3311,10 @@ async def play_mpv(body: dict = None):
         picked = hi.select_quality(got["variants"], quality)
         m_url = got.get("master", "")
         stream_target = m_url if (m_url and (".m3u8" in m_url or "/hls" in m_url)) else picked["url"]
-        cmd = [mpv_bin, f"--referer={got.get('referer','')}", stream_target]
+        raw_ref = str(got.get("referer", "") or "").replace("\r", "").replace("\n", "").strip()
+        if raw_ref and not raw_ref.startswith(("http://", "https://")):
+            raw_ref = ""
+        cmd = [mpv_bin, f"--referer={raw_ref}", stream_target]
         # Kumpulkan subtitle files. Prioritas:
         #   1) preferred_sub_url (kalau client pilih spesifik), atau default 'sub'
         #   2) SELURUH subtitles[] dari cache/result, agar semua track terpasang
@@ -3334,26 +3343,28 @@ async def play_mpv(body: dict = None):
         # Helper download async; return None kalau gagal (skip track).
         async def _download_sub(url):
             try:
+                _validate_external_proxy_url(url)
                 from services.anime.hianime import _host_from, _BLOCKED_DPI_HOSTS
                 h = _host_from(url)
                 if h in _BLOCKED_DPI_HOSTS:
                     from services.anime.desync import tls_desync_request
                     loop = asyncio.get_running_loop()
-                    raw = await loop.run_in_executor(None, lambda: tls_desync_request(url, headers={"Referer": got.get("referer", "")}))
+                    raw = await loop.run_in_executor(None, lambda: tls_desync_request(url, headers={"Referer": raw_ref}))
                     text = raw.decode("utf-8", errors="replace")
                 else:
-                    async with httpx.AsyncClient(timeout=15) as c:
+                    async with httpx.AsyncClient(timeout=15, follow_redirects=False) as c:
                         sr = await c.get(url, headers={"User-Agent": HI_UA,
-                                                        "Referer": got.get("referer", "")})
+                                                        "Referer": raw_ref})
                         if sr.status_code != 200 or not sr.text:
                             return None
                         text = sr.text
 
                 if not text:
                     return None
-                fp = os.path.join(tempfile.gettempdir(),
-                                  f"{slug}-ep{ep}-{abs(hash(url)) % 10**8}.vtt")
-                open(fp, "w").write(text)
+                safe_base = os.path.basename(f"{slug}-ep{ep}-{abs(hash(url)) % 10**8}.vtt")
+                fp = os.path.join(tempfile.gettempdir(), safe_base)
+                with open(fp, "w", encoding="utf-8") as fh:
+                    fh.write(text)
                 return fp
             except Exception:
                 return None
@@ -3383,7 +3394,9 @@ async def play_mpv(body: dict = None):
         return fail(str(e))
 
 @router.post("/shutdown")
-async def shutdown():
+async def shutdown(request: Request):
+    from core.middleware import require_admin
+    require_admin(request)
     def _do_exit():
         import time
         time.sleep(0.3)

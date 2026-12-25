@@ -45,6 +45,8 @@ def _resolve_hostname_ips(hostname: str) -> list[ipaddress._BaseAddress]:
 
 
 def _blocked_ip(addr: ipaddress._BaseAddress) -> bool:
+    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+        addr = addr.ipv4_mapped
     return (
         any(addr in net for net in _BLOCKED_NETWORKS)
         or addr.is_private
@@ -56,7 +58,7 @@ def _blocked_ip(addr: ipaddress._BaseAddress) -> bool:
     )
 
 
-def _host_resolves_publicly(hostname: str) -> bool:
+def _host_resolves_publicly(hostname: str, *, allow_doh_verify: bool = False) -> bool:
     host = hostname.strip().lower()
     if host in _INTERNAL_HOSTNAMES or host.endswith(_INTERNAL_SUFFIXES):
         return False
@@ -68,17 +70,30 @@ def _host_resolves_publicly(hostname: str) -> bool:
         addrs = _resolve_hostname_ips(host)
     except OSError:
         return False
-    return bool(addrs) and all(not _blocked_ip(addr) for addr in addrs)
-
-
-def is_public_http_url(url: str) -> bool:
-    parsed = urlparse((url or "").strip())
-    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+    if not addrs:
         return False
-    return _host_resolves_publicly(parsed.hostname)
+    for addr in addrs:
+        if _blocked_ip(addr):
+            if allow_doh_verify:
+                try:
+                    from services.anime.desync import _resolve_host
+                    real_ip = _resolve_host(host)
+                    if real_ip and real_ip != host and not _blocked_ip(ipaddress.ip_address(real_ip)):
+                        continue
+                except Exception:
+                    pass
+            return False
+    return True
 
 
-def validate_public_http_url(url: str, *, max_length: int = 2048) -> str:
+def is_public_http_url(url: str, *, allow_doh_verify: bool = False) -> bool:
+    parsed = urlparse((url or "").strip())
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.hostname:
+        return False
+    return _host_resolves_publicly(parsed.hostname, allow_doh_verify=allow_doh_verify)
+
+
+def validate_public_http_url(url: str, *, max_length: int = 2048, allow_doh_verify: bool = False) -> str:
     """Validate a user/API-token supplied server-side HTTP(S) endpoint.
 
     This is for untrusted outbound URLs, not admin-created model endpoints
@@ -89,6 +104,6 @@ def validate_public_http_url(url: str, *, max_length: int = 2048) -> str:
     cleaned = (url or "").strip()
     if len(cleaned) > max_length:
         raise ValueError("URL is too long")
-    if not is_public_http_url(cleaned):
+    if not is_public_http_url(cleaned, allow_doh_verify=allow_doh_verify):
         raise ValueError("URL must point to a public HTTP(S) endpoint")
     return cleaned

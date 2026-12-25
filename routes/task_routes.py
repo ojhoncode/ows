@@ -1049,10 +1049,13 @@ def setup_task_routes(task_scheduler) -> APIRouter:
         try:
             task = db.query(ScheduledTask).filter(
                 ScheduledTask.id == task_id,
-                ScheduledTask.webhook_token == token,
                 ScheduledTask.status == "active",
             ).first()
-            if not task:
+            if (
+                not task
+                or not task.webhook_token
+                or not secrets.compare_digest(str(task.webhook_token), str(token))
+            ):
                 raise HTTPException(404, "Not found")
             if (
                 is_admin_only_task_action(task.task_type, task.action)

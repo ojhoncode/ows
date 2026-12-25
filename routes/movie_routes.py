@@ -26,6 +26,9 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from urllib.parse import quote, urljoin
 from curl_cffi import requests
 
+from core.middleware import require_admin
+from src.url_security import validate_public_http_url
+
 try:
     import nacl.secret
     _HAS_PYNACL = True
@@ -54,6 +57,35 @@ from services.movie.idlix_playback import (
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/movie", tags=["movie"])
+
+_ALLOWED_DOWNLOAD_HEADER_KEYS = {"referer", "origin", "user-agent", "accept-language"}
+
+
+def _validate_movie_proxy_url(url: str) -> str:
+    try:
+        return validate_public_http_url(url, allow_doh_verify=True)
+    except ValueError:
+        raise HTTPException(status_code=403, detail="URL tidak diizinkan (SSRF protection)")
+
+
+def _sanitize_download_headers(raw_headers: Optional[Dict[str, Any]]) -> Dict[str, str]:
+    clean: Dict[str, str] = {}
+    if not isinstance(raw_headers, dict):
+        return clean
+    for k, v in raw_headers.items():
+        key = str(k or "").strip()
+        if key.lower() not in _ALLOWED_DOWNLOAD_HEADER_KEYS:
+            continue
+        val = str(v or "").replace("\r", "").replace("\n", "").strip()
+        if val:
+            clean[key] = val[:500]
+    return clean
+
+
+def _sanitize_filename(name: str, fallback: str = "video.mp4") -> str:
+    base = os.path.basename(str(name or "").replace("\r", "").replace("\n", ""))
+    cleaned = "".join(c if 32 <= ord(c) < 127 and c not in '"\\;' else "_" for c in base).strip()
+    return cleaned or fallback
 
 _VIDLINK_KEY_HEX = "c75136c5668bbfe65a7ecad431a745db68b5f381555b38d8f6c699449cf11fcd"
 CINEMA_DOWNLOAD_DIR = Path.home() / "Downloads" / "Cinema"
@@ -662,11 +694,13 @@ async def api_claim_idlix_playback(body: Optional[Dict[str, Any]] = None):
 
 @router.get("/playback/turnstile-frame")
 async def api_turnstile_verification_frame(
+    request: Request,
     siteKey: str = Query(...),
     action: str = Query("play"),
 ):
     """Serves visible Cloudflare Turnstile widget frame for local/sandbox verification."""
-    html = build_turnstile_html(site_key=siteKey, action=action)
+    nonce = getattr(request.state, "csp_nonce", "") or ""
+    html = build_turnstile_html(site_key=siteKey, action=action, nonce=nonce)
     return Response(
         content=html,
         media_type="text/html; charset=utf-8",
@@ -682,13 +716,17 @@ async def proxy_and_rewrite_manifest(url: str = Query(..., description="Target M
     and media segments, preventing 401 Authorization Required errors in browser HLS players.
     Zero video chunks are proxied; chunks stream directly from Majorplay CDN.
     """
+    url = _validate_movie_proxy_url(url)
     token = url.split("?", 1)[1] if "?" in url else ""
     base_clean = url.split("?", 1)[0]
     base_dir = base_clean.rsplit("/", 1)[0] + "/"
     session = _get_session()
 
     try:
-        resp = await asyncio.to_thread(session.get, url, timeout=15)
+        resp = await asyncio.to_thread(session.get, url, timeout=15, allow_redirects=False)
+        if resp.status_code in (301, 302, 303, 307, 308) and resp.headers.get("location"):
+            redir = _validate_movie_proxy_url(urljoin(url, resp.headers["location"]))
+            resp = await asyncio.to_thread(session.get, redir, timeout=15, allow_redirects=False)
         if resp.status_code != 200:
             logger.warning(f"[MovieEngine] Upstream CDN returned {resp.status_code} for manifest {url[:100]}")
             raise HTTPException(status_code=resp.status_code, detail="Gagal mengambil playlist dari CDN upstream")
@@ -773,19 +811,33 @@ async def stream_video_proxy(
     """
     import requests as std_requests
 
+    url = _validate_movie_proxy_url(url)
     req_headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36",
     }
     if referer:
-        req_headers["Referer"] = referer
-        req_headers["Origin"] = referer.rstrip("/")
+        clean_ref = referer.replace("\r", "").replace("\n", "").strip()
+        if clean_ref.startswith(("http://", "https://")):
+            req_headers["Referer"] = clean_ref
+            req_headers["Origin"] = clean_ref.rstrip("/")
 
     range_header = request.headers.get("range")
     if range_header:
         req_headers["Range"] = range_header
 
     try:
-        upstream_resp = std_requests.get(url, headers=req_headers, stream=True, timeout=20)
+        current_url = url
+        upstream_resp = None
+        for _ in range(4):
+            upstream_resp = std_requests.get(current_url, headers=req_headers, stream=True, timeout=20, allow_redirects=False)
+            if upstream_resp.status_code in (301, 302, 303, 307, 308) and upstream_resp.headers.get("location"):
+                next_url = _validate_movie_proxy_url(urljoin(current_url, upstream_resp.headers["location"]))
+                upstream_resp.close()
+                current_url = next_url
+                continue
+            break
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"Gagal menghubungi upstream server: {e}")
 
@@ -823,8 +875,12 @@ async def stream_video_proxy(
 async def serve_sub_vtt(url: str = Query(..., description="Target subtitle URL")):
     """Fetch remote SRT or VTT subtitle, convert to WebVTT, and return."""
     import requests as std_requests
+    url = _validate_movie_proxy_url(url)
     try:
-        r = std_requests.get(url, timeout=12)
+        r = std_requests.get(url, timeout=12, allow_redirects=False)
+        if r.status_code in (301, 302, 303, 307, 308) and r.headers.get("location"):
+            next_url = _validate_movie_proxy_url(urljoin(url, r.headers["location"]))
+            r = std_requests.get(next_url, timeout=12, allow_redirects=False)
         if r.status_code != 200:
             raise HTTPException(status_code=404, detail="Subtitle not found")
         text = r.text
@@ -1117,7 +1173,7 @@ def _cinema_download_worker(
             if not ffmpeg_bin:
                 raise Exception("FFmpeg diperlukan untuk mengunduh stream HLS")
 
-            cmd = [ffmpeg_bin, "-y", "-i", video_url]
+            cmd = [ffmpeg_bin, "-y", "-protocol_whitelist", "http,https,tcp,tls,crypto", "-i", video_url]
             if sub_file and sub_file.exists():
                 cmd.extend([
                     "-i", str(sub_file),
@@ -1354,6 +1410,10 @@ async def start_cinema_download(request: Request, background_tasks: BackgroundTa
 
         if not video_url:
             raise HTTPException(status_code=400, detail="Parameter URL video diperlukan")
+        video_url = _validate_movie_proxy_url(video_url)
+        if subtitle_url:
+            subtitle_url = _validate_movie_proxy_url(subtitle_url)
+        req_headers = _sanitize_download_headers(req_headers)
 
         download_id = str(uuid.uuid4())[:8]
         item = {
@@ -1419,8 +1479,9 @@ async def cancel_cinema_download(request: Request):
 
 
 @router.post("/download/open-folder")
-async def open_cinema_download_folder():
+async def open_cinema_download_folder(request: Request):
     """Membuka folder unduhan Cinema di File Explorer."""
+    require_admin(request)
     try:
         folder_str = str(CINEMA_DOWNLOAD_DIR)
         if os.name == "nt":
@@ -1446,27 +1507,45 @@ async def download_proxy_stream(
     """Proxy streaming video untuk unduhan langsung browser dengan header yang sesuai."""
     import requests as std_requests
 
+    url = _validate_movie_proxy_url(url)
     v_headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36"
     }
     if referer:
-        v_headers["Referer"] = referer
+        clean_ref = referer.replace("\r", "").replace("\n", "").strip()
+        if clean_ref.startswith(("http://", "https://")):
+            v_headers["Referer"] = clean_ref
     if origin:
-        v_headers["Origin"] = origin
+        clean_ori = origin.replace("\r", "").replace("\n", "").strip()
+        if clean_ori.startswith(("http://", "https://")):
+            v_headers["Origin"] = clean_ori
 
-    req = std_requests.get(url, headers=v_headers, stream=True, timeout=20)
-    if req.status_code not in (200, 206):
-        raise HTTPException(status_code=req.status_code, detail="Gagal menyambung ke server video upstream")
+    current_url = url
+    req = None
+    for _ in range(4):
+        req = std_requests.get(current_url, headers=v_headers, stream=True, timeout=20, allow_redirects=False)
+        if req.status_code in (301, 302, 303, 307, 308) and req.headers.get("location"):
+            next_url = _validate_movie_proxy_url(urljoin(current_url, req.headers["location"]))
+            req.close()
+            current_url = next_url
+            continue
+        break
+    if req is None or req.status_code not in (200, 206):
+        raise HTTPException(status_code=req.status_code if req is not None else 502, detail="Gagal menyambung ke server video upstream")
 
-    safe_fn = quote(filename)
+    clean_ascii_fn = _sanitize_filename(filename, "video.mp4")
+    safe_fn = quote(os.path.basename(str(filename or "video.mp4").replace("\r", "").replace("\n", "")), safe="")
 
     def iter_stream():
-        for chunk in req.iter_content(chunk_size=1024 * 1024):
-            if chunk:
-                yield chunk
+        try:
+            for chunk in req.iter_content(chunk_size=1024 * 1024):
+                if chunk:
+                    yield chunk
+        finally:
+            req.close()
 
     resp_headers = {
-        "Content-Disposition": f'attachment; filename="{filename}"; filename*=UTF-8\'\'{safe_fn}',
+        "Content-Disposition": f'attachment; filename="{clean_ascii_fn}"; filename*=UTF-8\'\'{safe_fn}',
         "Content-Type": req.headers.get("Content-Type", "video/mp4")
     }
     if "Content-Length" in req.headers:

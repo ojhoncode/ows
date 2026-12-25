@@ -259,12 +259,7 @@ if AUTH_ENABLED:
     AUTH_EXEMPT_PREFIXES = [
         "/static",
         "/api/lan-transfer",
-        "/api/timestamp/",
         "/api/music/stream/",
-        "/api/movie/",
-        "/api/anime/",
-        "/api/player/",
-        "/api/getanything/",
     ]
     # Dynamic paths whose own handler proves identity via a path-embedded
     # secret instead of the session/bearer auth. The route handler at

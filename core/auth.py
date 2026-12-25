@@ -542,14 +542,19 @@ class AuthManager:
             # auth.json). Fail closed — returning True here bypassed the second
             # factor entirely.
             return False
-        # Check backup codes first
-        backup = user.get("totp_backup_codes", [])
-        if code in backup:
-            with self._config_lock:
+        # Check backup codes first (atomic check-and-remove under _config_lock
+        # to prevent concurrent reuse of the same single-use backup code).
+        used_remaining = None
+        with self._config_lock:
+            locked_user = self._config.get("users", {}).get(username, {})
+            backup = list(locked_user.get("totp_backup_codes", []))
+            if code in backup:
                 backup.remove(code)
                 self._config["users"][username]["totp_backup_codes"] = backup
                 self._save()
-            logger.info(f"Backup code used for '{username}' ({len(backup)} remaining)")
+                used_remaining = len(backup)
+        if used_remaining is not None:
+            logger.info(f"Backup code used for '{username}' ({used_remaining} remaining)")
             return True
         totp = pyotp.TOTP(secret)
         return totp.verify(code, valid_window=1)

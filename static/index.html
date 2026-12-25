@@ -4247,7 +4247,10 @@
                 <option value="">Otomatis (Wi-Fi)</option>
               </select>
               <button type="button" class="lan-icon-btn" id="lan-btn-refresh-net" title="Segarkan IP jaringan" aria-label="Segarkan IP jaringan">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+              </button>
+              <button type="button" class="lan-icon-btn" id="lan-hotspot-status-chip" title="Buka pengaturan Hotspot Windows" aria-label="Buka pengaturan Hotspot Windows">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
               </button>
             </div>
 
@@ -4258,15 +4261,14 @@
 
             <div class="lan-pin-row">
               <span class="lan-pin-label">PIN</span>
-              <span class="lan-pin-badge" id="lan-pin-text">------</span>
-              <button type="button" class="lan-icon-btn" id="lan-btn-refresh-pin" title="Buat PIN baru" aria-label="Buat PIN baru">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+              <span class="lan-pin-badge" id="lan-pin-text">------------</span>
+              <button type="button" class="lan-icon-btn lan-icon-btn-sm" id="lan-btn-refresh-pin" title="Buat PIN baru" aria-label="Buat PIN baru">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
               </button>
             </div>
 
-            <div class="lan-quick-actions">
+            <div class="lan-quick-actions hidden" id="lan-quick-actions">
               <button type="button" class="lan-status-chip offline hidden" id="lan-firewall-status-chip">Izinkan Firewall</button>
-              <button type="button" class="lan-status-chip" id="lan-hotspot-status-chip" title="Buka pengaturan Hotspot Windows">Hotspot Windows</button>
             </div>
           </div>
         </div>

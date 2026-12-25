@@ -93,8 +93,8 @@ def tls_desync_connect(host: str, port: int = 443, timeout: float = 8.0):
     raw_sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
 
     ctx = ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE
+    ctx.check_hostname = True
+    ctx.verify_mode = ssl.CERT_REQUIRED
 
     in_bio, out_bio = ssl.MemoryBIO(), ssl.MemoryBIO()
     sslobj = ctx.wrap_bio(in_bio, out_bio, server_hostname=host)

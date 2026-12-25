@@ -280,7 +280,17 @@ def perform_update(
         _emit(48, "Berkas pembaruan berhasil diunduh.")
 
         extract_dir = os.path.join(temp_dir, "extracted")
+        os.makedirs(extract_dir, exist_ok=True)
+        real_extract_dir = os.path.realpath(extract_dir)
         with zipfile.ZipFile(zip_path, "r") as zip_ref:
+            for member in zip_ref.infolist():
+                # Reject symlinks inside archive
+                mode = (member.external_attr >> 16) & 0o170000
+                if mode == 0o120000:
+                    raise ValueError(f"Arsip update berisi symlink yang tidak diizinkan: {member.filename}")
+                target_path = os.path.realpath(os.path.join(extract_dir, member.filename))
+                if target_path != real_extract_dir and not target_path.startswith(real_extract_dir + os.sep):
+                    raise ValueError(f"Path arsip update di luar direktori target: {member.filename}")
             zip_ref.extractall(extract_dir)
         _emit(62, "Ekstraksi berkas selesai.")
 

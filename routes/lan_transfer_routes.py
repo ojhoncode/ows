@@ -13,6 +13,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import uuid
 import zipfile
@@ -44,6 +45,16 @@ _CACHED_IP_TIME: float = 0.0
 _CONNECTED_CLIENTS: Dict[str, dict] = {}
 _CLIENT_TTL_SECONDS: float = 20.0
 
+_MIN_TOKEN_LEN = 12
+_PIN_FAIL_MAX = 10
+_PIN_FAIL_WINDOW = 60.0
+_PIN_FAILURES: Dict[str, List[float]] = {}
+_PIN_FAIL_LOCK = threading.Lock()
+_PROXY_FWD_HEADERS = (
+    "cf-connecting-ip", "cf-ray", "cf-visitor",
+    "x-forwarded-for", "x-forwarded-host", "x-real-ip", "forwarded",
+)
+
 _VIRTUAL_KEYWORDS = (
     "vethernet",
     "wsl",
@@ -70,17 +81,108 @@ _VIRTUAL_KEYWORDS = (
 # State & Metadata Management
 # ---------------------------------------------------------------------------
 
+def _generate_transfer_token() -> str:
+    return secrets.token_hex(6).upper()
+
+
+def _is_trusted_loopback(request: Request) -> bool:
+    host = request.client.host if request.client else None
+    if host not in ("127.0.0.1", "::1"):
+        return False
+    for h in _PROXY_FWD_HEADERS:
+        if request.headers.get(h):
+            return False
+    return True
+
+
+def _is_pin_rate_limited(client_ip: str) -> bool:
+    now = time.monotonic()
+    with _PIN_FAIL_LOCK:
+        cutoff = now - _PIN_FAIL_WINDOW
+        hits = [t for t in _PIN_FAILURES.get(client_ip, []) if t > cutoff]
+        if hits:
+            _PIN_FAILURES[client_ip] = hits
+        else:
+            _PIN_FAILURES.pop(client_ip, None)
+        return len(hits) >= _PIN_FAIL_MAX
+
+
+def _record_pin_failure(client_ip: str) -> None:
+    now = time.monotonic()
+    with _PIN_FAIL_LOCK:
+        cutoff = now - _PIN_FAIL_WINDOW
+        hits = [t for t in _PIN_FAILURES.get(client_ip, []) if t > cutoff]
+        hits.append(now)
+        _PIN_FAILURES[client_ip] = hits
+
+
+def _clear_pin_failures(client_ip: str) -> None:
+    with _PIN_FAIL_LOCK:
+        _PIN_FAILURES.pop(client_ip, None)
+
+
+def _has_valid_ows_session(request: Request, *, require_admin_role: bool = False) -> bool:
+    """Validate a genuine OWS session cookie or internal tool loopback token."""
+    try:
+        from core.middleware import INTERNAL_TOOL_HEADER, LEGACY_INTERNAL_TOOL_HEADER, INTERNAL_TOOL_TOKEN, INTERNAL_TOOL_USER
+        hdr = request.headers.get(INTERNAL_TOOL_HEADER) or request.headers.get(LEGACY_INTERNAL_TOOL_HEADER)
+        if hdr and secrets.compare_digest(hdr, INTERNAL_TOOL_TOKEN) and _is_trusted_loopback(request):
+            return True
+        if getattr(request.state, "current_user", None) == INTERNAL_TOOL_USER and _is_trusted_loopback(request):
+            return True
+    except Exception:
+        pass
+
+    if os.getenv("AUTH_ENABLED", "true").lower() == "false":
+        return True
+
+    if os.getenv("LOCALHOST_BYPASS", "false").lower() == "true" and _is_trusted_loopback(request):
+        return True
+
+    auth_mgr = getattr(request.app.state, "auth_manager", None)
+    if not auth_mgr or not auth_mgr.is_configured:
+        return False
+
+    try:
+        from routes.auth_routes import SESSION_COOKIE
+    except Exception:
+        SESSION_COOKIE = "odysseus_session"
+    session_token = request.cookies.get(SESSION_COOKIE)
+    if not session_token:
+        return False
+    username = auth_mgr.get_username_for_token(session_token)
+    if not username:
+        return False
+    if require_admin_role:
+        return bool(auth_mgr.is_admin(username))
+    return True
+
+
+def _require_pc_admin(request: Request) -> None:
+    """Restrict PC-side management routes (QR, PIN, firewall, hotspot, queues) to admins."""
+    if not _has_valid_ows_session(request, require_admin_role=True):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Akses khusus admin OWS dari PC.",
+        )
+
+
 def _load_metadata() -> dict:
     if os.path.exists(META_FILE):
         try:
             with open(META_FILE, "r", encoding="utf-8") as f:
                 data = json.load(f)
                 if "send_files" in data and "received_files" in data:
+                    cur_tok = str(data.get("token") or "").strip()
+                    if len(cur_tok) < _MIN_TOKEN_LEN:
+                        data["token"] = _generate_transfer_token()
+                        data["token_created_at"] = datetime.now().isoformat()
+                        _save_metadata(data)
                     return data
         except Exception as e:
             logger.warning("Error reading metadata.json: %s", e)
 
-    token = secrets.token_hex(3).upper()
+    token = _generate_transfer_token()
     initial_data = {
         "token": token,
         "token_created_at": datetime.now().isoformat(),
@@ -578,23 +680,29 @@ def _set_windows_clipboard(text: str) -> bool:
 
 
 def _verify_access(request: Request, token: Optional[str] = None) -> bool:
-    client_ip = request.client.host if request.client else ""
-    ips = _get_network_ips()
-    host_ips = {"127.0.0.1", "::1", "localhost", ips["pc_hotspot_ip"], ips["mobile_hotspot_ip"]}
-    for c in ips.get("candidates", []):
-        host_ips.add(c["ip"])
-    if client_ip in host_ips:
+    # 1. Valid logged-in OWS session (PC browser) or explicit dev localhost bypass.
+    if _has_valid_ows_session(request, require_admin_role=False):
         return True
 
-    if request.cookies.get("session_id") or request.cookies.get("access_token") or request.headers.get("Authorization"):
-        return True
+    # 2. Phone / QR pairing PIN check (constant-time + per-IP failure rate limit).
+    client_ip = (request.client.host if request.client else "unknown") or "unknown"
+    if _is_pin_rate_limited(client_ip):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Terlalu banyak percobaan PIN salah. Coba lagi dalam 1 menit.",
+        )
 
     meta = _load_metadata()
-    valid_token = meta.get("token", "")
-    req_token = token or request.query_params.get("token") or request.headers.get("X-Transfer-Token")
-    if req_token and valid_token and req_token.strip().upper() == valid_token.upper():
+    valid_token = str(meta.get("token") or "").strip().upper()
+    req_token = str(
+        token or request.query_params.get("token") or request.headers.get("X-Transfer-Token") or ""
+    ).strip().upper()
+    if req_token and valid_token and secrets.compare_digest(req_token, valid_token):
+        _clear_pin_failures(client_ip)
         return True
 
+    if req_token:
+        _record_pin_failure(client_ip)
     raise HTTPException(
         status_code=status.HTTP_403_FORBIDDEN,
         detail="Token/PIN tidak valid. Pindai ulang QR code dari PC.",
@@ -703,7 +811,6 @@ def setup_lan_transfer_routes():
 
     @router.get("/transfer", response_class=HTMLResponse)
     async def serve_mobile_portal(request: Request):
-        _record_client(request)
         mobile_path = os.path.join(BASE_DIR, "static", "transfer-mobile.html")
         from src.app_helpers import serve_html_with_nonce
         if os.path.exists(mobile_path):
@@ -717,6 +824,7 @@ def setup_lan_transfer_routes():
         ip: Optional[str] = None,
         refresh: bool = False,
     ):
+        _require_pc_admin(request)
         meta = _load_metadata()
         ips = _get_network_ips(force_refresh=refresh)
         port = int(os.getenv("APP_PORT", "7000"))
@@ -756,6 +864,7 @@ def setup_lan_transfer_routes():
         mode: Optional[str] = "auto",
         ip: Optional[str] = None,
     ):
+        _require_pc_admin(request)
         try:
             import qrcode
             import qrcode.image.svg
@@ -785,9 +894,9 @@ def setup_lan_transfer_routes():
         mode: Optional[str] = "auto",
         ip: Optional[str] = None,
     ):
-        _verify_access(request)
+        _require_pc_admin(request)
         meta = _load_metadata()
-        new_token = secrets.token_hex(3).upper()
+        new_token = _generate_transfer_token()
         meta["token"] = new_token
         meta["token_created_at"] = datetime.now().isoformat()
         _save_metadata(meta)
@@ -809,7 +918,7 @@ def setup_lan_transfer_routes():
 
     @router.post("/api/lan-transfer/open-hotspot-settings")
     async def open_hotspot_settings(request: Request):
-        _verify_access(request)
+        _require_pc_admin(request)
         if sys.platform == "win32":
             try:
                 subprocess.Popen(["cmd", "/c", "start", "ms-settings:network-mobilehotspot"])
@@ -821,7 +930,7 @@ def setup_lan_transfer_routes():
 
     @router.post("/api/lan-transfer/allow-firewall")
     async def allow_firewall_route(request: Request):
-        _verify_access(request)
+        _require_pc_admin(request)
         global _CACHED_IPS, _CACHED_IP_TIME
         _CACHED_IPS = None
         _CACHED_IP_TIME = 0.0
@@ -876,7 +985,7 @@ def setup_lan_transfer_routes():
         files: List[UploadFile] = File(...),
         token: Optional[str] = Query(None),
     ):
-        _verify_access(request, token)
+        _require_pc_admin(request)
         meta = _load_metadata()
         added_files = []
 
@@ -911,6 +1020,7 @@ def setup_lan_transfer_routes():
         filename: Optional[str] = Query(None),
         token: Optional[str] = Query(None),
     ):
+        _require_pc_admin(request)
         return await _handle_raw_stream_upload(request, SEND_DIR, "send_files", filename, token)
 
     @router.get("/api/lan-transfer/files")
@@ -958,7 +1068,7 @@ def setup_lan_transfer_routes():
 
     @router.delete("/api/lan-transfer/files/{file_id}")
     async def delete_send_file(file_id: str, request: Request, token: Optional[str] = Query(None)):
-        _verify_access(request, token)
+        _require_pc_admin(request)
         meta = _load_metadata()
         file_info = meta.get("send_files", {}).pop(file_id, None)
 
@@ -973,7 +1083,7 @@ def setup_lan_transfer_routes():
 
     @router.post("/api/lan-transfer/clear-send")
     async def clear_send_files(request: Request):
-        _verify_access(request)
+        _require_pc_admin(request)
         meta = _load_metadata()
         for finfo in meta.get("send_files", {}).values():
             p = finfo.get("path")
@@ -1035,7 +1145,7 @@ def setup_lan_transfer_routes():
 
     @router.get("/api/lan-transfer/received")
     async def list_received_files(request: Request):
-        _verify_access(request)
+        _require_pc_admin(request)
         meta = _load_metadata()
         received_files = list(meta.get("received_files", {}).values())
         received_files.sort(key=lambda x: x.get("received_at", ""), reverse=True)
@@ -1043,7 +1153,7 @@ def setup_lan_transfer_routes():
 
     @router.get("/api/lan-transfer/download-received/{file_id}")
     async def download_received_file(file_id: str, request: Request):
-        _verify_access(request)
+        _require_pc_admin(request)
         meta = _load_metadata()
         file_info = meta.get("received_files", {}).get(file_id)
 
@@ -1059,7 +1169,7 @@ def setup_lan_transfer_routes():
 
     @router.get("/api/lan-transfer/download-all-received")
     async def download_all_received_zip(request: Request):
-        _verify_access(request)
+        _require_pc_admin(request)
         meta = _load_metadata()
         received_files = list(meta.get("received_files", {}).values())
         if not received_files:
@@ -1068,7 +1178,7 @@ def setup_lan_transfer_routes():
 
     @router.delete("/api/lan-transfer/received/{file_id}")
     async def delete_received_file(file_id: str, request: Request):
-        _verify_access(request)
+        _require_pc_admin(request)
         meta = _load_metadata()
         file_info = meta.get("received_files", {}).pop(file_id, None)
 
@@ -1083,7 +1193,7 @@ def setup_lan_transfer_routes():
 
     @router.post("/api/lan-transfer/clear-received")
     async def clear_received_files(request: Request):
-        _verify_access(request)
+        _require_pc_admin(request)
         meta = _load_metadata()
         for finfo in meta.get("received_files", {}).values():
             p = finfo.get("path")

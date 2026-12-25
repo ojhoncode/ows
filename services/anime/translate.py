@@ -2649,12 +2649,12 @@ def _get_gtx_client():
 
 
 def _get_gtx_client_unverified():
-    """Client httpx dengan verifikasi SSL dimatikan (fallback Android lama)."""
+    """Client httpx terverifikasi TLS untuk fallback koneksi translate."""
     try:
         limits = _httpx.Limits(max_connections=8, max_keepalive_connections=4, keepalive_expiry=30.0)
-        return _httpx.Client(timeout=6.0, verify=False, follow_redirects=True, limits=limits)
+        return _httpx.Client(timeout=6.0, verify=True, follow_redirects=True, limits=limits)
     except Exception:
-        return _httpx.Client(timeout=6.0, verify=False, follow_redirects=True)
+        return _httpx.Client(timeout=6.0, verify=True, follow_redirects=True)
 
 
 def close_gtx_client():
@@ -2777,11 +2777,11 @@ async def call_gtx_translate(cues, src="en", tgt="id", timeout=20.0, mode="gtx+"
             except Exception:
                 pass
 
-        # 3. Coba fallback via urllib.request (POST) dengan unverified SSL context
+        # 3. Coba fallback via urllib.request (POST) dengan verifikasi TLS standar
         try:
             import urllib.request as _ur
             import ssl
-            ssl_ctx = ssl._create_unverified_context()
+            ssl_ctx = ssl.create_default_context()
             encoded_body = _up.urlencode(body_data).encode("utf-8")
             for ep_url, ep_params in endpoints[:2]:
                 url_full = ep_url + "?" + _up.urlencode(ep_params)

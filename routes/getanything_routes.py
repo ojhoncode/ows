@@ -23,7 +23,12 @@ from datetime import datetime
 from fastapi import APIRouter, HTTPException, Query, Request, Response, BackgroundTasks
 from fastapi.responses import JSONResponse, FileResponse
 
+from core.middleware import require_admin
+from src.url_security import validate_public_http_url
+
 logger = logging.getLogger(__name__)
+
+_SAFE_FORMAT_RE = re.compile(r"^[A-Za-z0-9_+\[\]<>=./,\-]{1,200}$")
 
 router = APIRouter(prefix="/api/getanything", tags=["getanything"])
 
@@ -201,6 +206,10 @@ async def extract_media_info(request: Request):
     url = (body.get("url") or "").strip()
     if not url:
         raise HTTPException(status_code=400, detail="URL tidak boleh kosong")
+    try:
+        url = validate_public_http_url(url)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=f"URL tidak diizinkan: {e}")
 
     platform = detect_platform_from_url(url)
 
@@ -376,6 +385,13 @@ async def start_download(request: Request, background_tasks: BackgroundTasks):
 
     if not url:
         raise HTTPException(status_code=400, detail="URL tidak boleh kosong")
+    try:
+        url = validate_public_http_url(url)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=f"URL tidak diizinkan: {e}")
+    if not _SAFE_FORMAT_RE.fullmatch(str(format_id)):
+        format_id = "best"
+    ext = re.sub(r"[^a-zA-Z0-9]", "", str(ext or "mp4")).lower()[:10] or "mp4"
 
     download_id = str(uuid.uuid4())[:8]
 
@@ -586,8 +602,9 @@ async def clear_download_history():
 
 
 @router.post("/open-folder")
-async def open_download_folder():
+async def open_download_folder(request: Request):
     """Open the downloads folder in Windows File Explorer."""
+    require_admin(request)
     try:
         folder_str = str(DOWNLOAD_DIR)
         if sys.platform == "win32":
@@ -666,8 +683,9 @@ async def get_system_maintenance_status():
 
 
 @router.post("/system/install-ffmpeg")
-async def install_system_ffmpeg():
+async def install_system_ffmpeg(request: Request):
     """Install or setup FFmpeg using imageio-ffmpeg for high-resolution muxing and audio extraction."""
+    require_admin(request)
     existing = get_ffmpeg_path()
     if existing:
         return JSONResponse({
@@ -722,8 +740,9 @@ async def install_system_ffmpeg():
 
 
 @router.post("/system/update-engine")
-async def update_ytdlp_engine():
+async def update_ytdlp_engine(request: Request):
     """Safely upgrade yt-dlp package using the active Python environment."""
+    require_admin(request)
     import yt_dlp
     old_version = getattr(yt_dlp.version, "__version__", "Unknown")
 
@@ -770,8 +789,9 @@ async def update_ytdlp_engine():
 
 
 @router.post("/system/clean-temp")
-async def clean_temp_download_files():
+async def clean_temp_download_files(request: Request):
     """Remove orphaned .part and .ytdl files from download directory."""
+    require_admin(request)
     deleted_count = 0
     freed_bytes = 0
 
