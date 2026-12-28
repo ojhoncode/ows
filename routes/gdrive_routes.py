@@ -1,10 +1,12 @@
 """Google Drive integration routes - OAuth flow, file browsing, import."""
 
 import asyncio
+import html
 import json
 import logging
 import os
 import re
+import secrets
 import time
 from typing import Optional
 from urllib.parse import urlencode
@@ -34,13 +36,60 @@ SCOPES = "https://www.googleapis.com/auth/drive"
 # Helpers
 # ---------------------------------------------------------------------------
 
-def _get_redirect_uri() -> str:
-    base = (
+# Pending OAuth2 states -> (redirect_uri, expires_at) so /callback always
+# exchanges the code using the exact redirect_uri sent to Google in /auth-url.
+_PENDING_OAUTH_STATES: dict[str, tuple[str, float]] = {}
+_OAUTH_STATE_TTL = 600.0
+_OAUTH_STATE_MAX = 64
+
+# Tracks the latest OAuth callback result so desktop WebView2 clients (where
+# window.open hands off to an external browser and postMessage cannot reach
+# the opener) can detect completion or errors via /api/gdrive/status polling.
+_LAST_AUTH_EVENT: dict = {"at": 0.0, "ok": False, "email": "", "error": ""}
+
+
+def _get_redirect_uri(request: Optional[Request] = None) -> str:
+    env_base = (
         os.environ.get("OAUTH_REDIRECT_BASE_URL")
         or os.environ.get("APP_PUBLIC_URL")
-        or "http://localhost:7000"
-    ).rstrip("/")
-    return f"{base}/api/gdrive/callback"
+        or ""
+    ).strip().rstrip("/")
+    if env_base:
+        return f"{env_base}/api/gdrive/callback"
+
+    if request is not None:
+        fwd_proto = (request.headers.get("x-forwarded-proto") or "").split(",", 1)[0].strip().lower()
+        scheme = fwd_proto if fwd_proto in ("http", "https") else (request.url.scheme or "http")
+        fwd_host = (request.headers.get("x-forwarded-host") or "").split(",", 1)[0].strip()
+        host = fwd_host or (request.headers.get("host") or "").strip() or (request.url.netloc or "").strip()
+        # Reject hosts with whitespace or path/scheme characters
+        if host and not any(ch in host for ch in ("/", "\\", "@", " ", "\r", "\n")):
+            return f"{scheme}://{host}/api/gdrive/callback"
+
+    return "http://localhost:7000/api/gdrive/callback"
+
+
+def _remember_oauth_state(state: str, redirect_uri: str) -> None:
+    now = time.time()
+    expired = [k for k, (_, exp) in _PENDING_OAUTH_STATES.items() if exp < now]
+    for k in expired:
+        _PENDING_OAUTH_STATES.pop(k, None)
+    _PENDING_OAUTH_STATES[state] = (redirect_uri, now + _OAUTH_STATE_TTL)
+    if len(_PENDING_OAUTH_STATES) > _OAUTH_STATE_MAX:
+        for k in list(_PENDING_OAUTH_STATES.keys())[:len(_PENDING_OAUTH_STATES) - _OAUTH_STATE_MAX]:
+            _PENDING_OAUTH_STATES.pop(k, None)
+
+
+def _pop_oauth_redirect_uri(state: Optional[str], fallback_uri: str) -> str:
+    if not state:
+        return fallback_uri
+    entry = _PENDING_OAUTH_STATES.pop(state, None)
+    if not entry:
+        return fallback_uri
+    uri, exp = entry
+    if exp < time.time():
+        return fallback_uri
+    return uri
 
 
 def _load_creds() -> dict:
@@ -481,7 +530,7 @@ def setup_gdrive_routes() -> APIRouter:
     router = APIRouter(prefix="/api/gdrive", tags=["gdrive"])
 
     @router.get("/status")
-    async def gdrive_status():
+    async def gdrive_status(request: Request):
         """Return whether GDrive is configured and authorized, along with connected accounts, storage quota, and unified multi-account pool."""
         creds = _load_creds()
         configured = bool(creds.get("client_id"))
@@ -545,73 +594,119 @@ def setup_gdrive_routes() -> APIRouter:
             "active_account": active_account,
             "accounts": accounts_list,
             "storage": storage_quota,
-            "unified_storage": unified_storage
+            "unified_storage": unified_storage,
+            "redirect_uri": _get_redirect_uri(request),
+            "last_auth_at": _LAST_AUTH_EVENT["at"],
+            "last_auth_ok": _LAST_AUTH_EVENT["ok"],
+            "last_auth_error": _LAST_AUTH_EVENT["error"],
         }
 
     @router.post("/config")
     async def gdrive_config(body: GDriveConfigRequest):
         """Save client_id and client_secret."""
         creds = _load_creds()
-        creds["client_id"] = body.client_id.strip()
-        creds["client_secret"] = encrypt(body.client_secret.strip())
+        clean_id = body.client_id.strip().strip('"').strip("'")
+        clean_secret = body.client_secret.strip().strip('"').strip("'")
+        if not clean_id or not clean_secret:
+            raise HTTPException(400, "Both Client ID and Client Secret are required")
+        creds["client_id"] = clean_id
+        creds["client_secret"] = encrypt(clean_secret)
         _save_creds(creds)
         return {"ok": True}
 
     @router.get("/auth-url")
-    async def gdrive_auth_url():
+    async def gdrive_auth_url(request: Request):
         """Generate Google OAuth2 authorization URL."""
         creds = _load_creds()
         client_id = creds.get("client_id")
         if not client_id:
             raise HTTPException(400, "Client ID not configured")
 
+        redirect_uri = _get_redirect_uri(request)
+        state = secrets.token_urlsafe(24)
+        _remember_oauth_state(state, redirect_uri)
+
         params = {
             "client_id": client_id,
-            "redirect_uri": _get_redirect_uri(),
+            "redirect_uri": redirect_uri,
             "response_type": "code",
             "scope": SCOPES,
             "access_type": "offline",
             "prompt": "consent",
+            "state": state,
         }
         url = f"{GOOGLE_AUTH_URL}?{urlencode(params)}"
-        return {"url": url}
+        return {"url": url, "redirect_uri": redirect_uri, "state": state}
 
     @router.get("/callback")
-    async def gdrive_callback(code: str = Query(...), error: str = Query(None)):
+    async def gdrive_callback(
+        request: Request,
+        code: Optional[str] = Query(None),
+        error: Optional[str] = Query(None),
+        error_description: Optional[str] = Query(None),
+        state: Optional[str] = Query(None),
+    ):
         """Handle Google OAuth2 redirect. Exchange code for tokens, fetch user info, and store under email."""
-        if error:
+        redirect_uri = _pop_oauth_redirect_uri(state, _get_redirect_uri(request))
+
+        def _fail_html(title: str, detail: str, status_code: int = 400, hint: str = "") -> HTMLResponse:
+            _LAST_AUTH_EVENT.update({"at": time.time(), "ok": False, "email": "", "error": f"{title}: {detail}".strip(": ")})
+            hint_html = f"<p style='opacity:0.85;margin-top:12px;'>{html.escape(hint)}</p>" if hint else ""
             return HTMLResponse(
-                f"<html><body><h2>Authorization failed</h2><p>{error}</p>"
-                "<script>setTimeout(()=>window.close(),3000)</script></body></html>",
-                status_code=400,
+                "<html><body style='background:#1e1e2e;color:#cdd6f4;font-family:system-ui;display:flex;"
+                "align-items:center;justify-content:center;height:100vh;margin:0;padding:24px;'>"
+                "<div style='max-width:560px;text-align:center'>"
+                f"<h2 style='color:#f38ba8'>{html.escape(title)}</h2>"
+                f"<p style='word-break:break-word;opacity:0.9;'>{html.escape(detail)}</p>"
+                f"{hint_html}"
+                "<p style='opacity:0.65;margin-top:16px;'>You can close this window and return to OWS.</p>"
+                "</div></body></html>",
+                status_code=status_code,
             )
+
+        if error:
+            detail = f"{error} ({error_description})" if error_description else error
+            hint = ""
+            if "redirect_uri_mismatch" in detail.lower():
+                hint = f"Pastikan Authorized redirect URI di Google Cloud Console sama persis: {redirect_uri}"
+            elif "access_denied" in detail.lower():
+                hint = "Jika status OAuth app masih Testing, tambahkan email Gmail Anda di Test users Google Cloud Console."
+            return _fail_html("Authorization failed", detail, 400, hint)
+
+        if not code:
+            return _fail_html("Authorization failed", "Missing authorization code from Google.", 400)
 
         creds = _load_creds()
         dc = _decrypt_tokens(creds)
         client_id = dc.get("client_id", "")
         client_secret = dc.get("client_secret", "")
 
-        async with httpx.AsyncClient(timeout=15) as client:
-            resp = await client.post(GOOGLE_TOKEN_URL, data={
-                "code": code,
-                "client_id": client_id,
-                "client_secret": client_secret,
-                "redirect_uri": _get_redirect_uri(),
-                "grant_type": "authorization_code",
-            })
+        try:
+            async with httpx.AsyncClient(timeout=15) as client:
+                resp = await client.post(GOOGLE_TOKEN_URL, data={
+                    "code": code,
+                    "client_id": client_id,
+                    "client_secret": client_secret,
+                    "redirect_uri": redirect_uri,
+                    "grant_type": "authorization_code",
+                })
+        except Exception as exc:
+            logger.error(f"GDrive token exchange network error: {exc}")
+            return _fail_html("Token exchange failed", str(exc), 502)
 
         if resp.status_code != 200:
             logger.error(f"GDrive token exchange failed: {resp.status_code} {resp.text}")
-            return HTMLResponse(
-                "<html><body><h2>Token exchange failed</h2>"
-                f"<p>{resp.text}</p></body></html>",
-                status_code=400,
-            )
+            hint = ""
+            if "redirect_uri_mismatch" in resp.text.lower():
+                hint = f"Pastikan Authorized redirect URI di Google Cloud Console sama persis: {redirect_uri}"
+            elif "invalid_client" in resp.text.lower():
+                hint = "Periksa kembali Client ID dan Client Secret di Google Cloud Console."
+            return _fail_html("Token exchange failed", resp.text, 400, hint)
 
         data = resp.json()
         access_token = data["access_token"]
         refresh_token = data.get("refresh_token")
-        
+
         # Get authenticated user profile info (email + display name) from Drive about API
         async with httpx.AsyncClient(timeout=15) as client:
             user_resp = await client.get(
@@ -621,11 +716,7 @@ def setup_gdrive_routes() -> APIRouter:
 
         if user_resp.status_code != 200:
             logger.error(f"GDrive user info fetch failed: {user_resp.status_code} {user_resp.text}")
-            return HTMLResponse(
-                "<html><body><h2>Failed to fetch account info from Google Drive</h2>"
-                f"<p>{user_resp.text}</p></body></html>",
-                status_code=400,
-            )
+            return _fail_html("Failed to fetch account info from Google Drive", user_resp.text, 400)
 
         user_info = user_resp.json().get("user", {})
         email = user_info.get("emailAddress")
@@ -633,18 +724,15 @@ def setup_gdrive_routes() -> APIRouter:
 
         if not email:
             logger.error("Failed to obtain emailAddress from Google Drive API")
-            return HTMLResponse(
-                "<html><body><h2>Failed to obtain email address from Google Drive account info</h2></body></html>",
-                status_code=400,
-            )
+            return _fail_html("Authorization failed", "Failed to obtain email address from Google Drive account info.", 400)
 
         # Store account creds
         if "accounts" not in creds:
             creds["accounts"] = {}
-            
+
         old_acc = creds["accounts"].get(email, {})
         new_refresh = encrypt(refresh_token) if refresh_token else old_acc.get("refresh_token")
-        
+
         creds["accounts"][email] = {
             "email": email,
             "display_name": display_name,
@@ -655,13 +743,16 @@ def setup_gdrive_routes() -> APIRouter:
         creds["active_account"] = email
         _save_creds(creds)
 
+        _LAST_AUTH_EVENT.update({"at": time.time(), "ok": True, "email": email, "error": ""})
+        safe_email = html.escape(email)
+
         return HTMLResponse(
             "<html><body style='background:#1e1e2e;color:#cdd6f4;font-family:system-ui;display:flex;"
             "align-items:center;justify-content:center;height:100vh;margin:0;'>"
             "<div style='text-align:center'>"
             "<h2 style='color:#a6e3a1'>✓ Google Account connected</h2>"
-            f"<p style='opacity:0.9;font-weight:bold;'>Account: {email}</p>"
-            "<p style='opacity:0.7'>You can close this window and return to Odysseus.</p>"
+            f"<p style='opacity:0.9;font-weight:bold;'>Account: {safe_email}</p>"
+            "<p style='opacity:0.7'>You can close this window and return to OWS.</p>"
             "<script>"
             "if (window.opener) { try { window.opener.postMessage({ type: 'gdrive-auth-success' }, '*'); } catch(e){} }"
             "setTimeout(()=>window.close(), 1500);"

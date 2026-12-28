@@ -29,16 +29,24 @@ let _allGenres = [];
 const API_BASE = '/api/anime';
 
 // ── API Helpers ───────────────────────────────────────────────────────────
-async function apiGet(endpoint) {
+async function apiGetDetailed(endpoint) {
   try {
     const res = await fetch(`${API_BASE}${endpoint}`);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) return { ok: false, data: null, error: `HTTP ${res.status}` };
     const json = await res.json();
-    return json.success ? json.data : null;
+    if (json && json.success) {
+      return { ok: true, data: json.data, error: '' };
+    }
+    return { ok: false, data: null, error: (json && json.error) || 'Request failed' };
   } catch (err) {
     console.warn(`[anime] API error on ${endpoint}:`, err);
-    return null;
+    return { ok: false, data: null, error: err?.message || 'Network error' };
   }
+}
+
+async function apiGet(endpoint) {
+  const result = await apiGetDetailed(endpoint);
+  return result.ok ? result.data : null;
 }
 
 async function apiPost(endpoint, body) {
@@ -589,16 +597,22 @@ export async function playAnimeEpisode(slug, epNumber) {
   }, 1000);
 
   try {
-    const stream = await apiGet(`/stream/resolve?slug=${encodeURIComponent(slug)}&ep=${epNumber}&mode=${_currentAnime?.mode || 'sub'}&source=${encodeURIComponent(_currentSource)}&title=${encodeURIComponent(animeTitle)}`);
+    const res = await apiGetDetailed(`/stream/resolve?slug=${encodeURIComponent(slug)}&ep=${epNumber}&mode=${_currentAnime?.mode || 'sub'}&source=${encodeURIComponent(_currentSource)}&title=${encodeURIComponent(animeTitle)}`);
+    const stream = res.ok ? res.data : null;
     clearInterval(timerInterval);
 
     if (!stream || !stream.master) {
-      if (resolveMsg) resolveMsg.textContent = `Stream loading failed. Retrying...`;
+      const errDetail = res.error || 'Server stream tidak merespons.';
+      if (resolveMsg) resolveMsg.textContent = `Gagal memuat server: ${errDetail}`;
       setTimeout(() => {
         if (resolveOverlay) resolveOverlay.style.display = 'none';
-        alert('Stream server not responding. Please try another source or episode.');
-      }, 1500);
+      }, 2200);
+      showAnimeToast(`Gagal memuat server: ${errDetail}`, 5000);
       return;
+    }
+
+    if (stream.is_failover && stream.failover_from && stream.source) {
+      showAnimeToast(`Server ${stream.failover_from} tidak tersedia, dialihkan ke ${stream.source}.`, 3500);
     }
 
     if (resolveOverlay) resolveOverlay.style.display = 'none';
@@ -633,7 +647,6 @@ export async function playAnimeEpisode(slug, epNumber) {
     // Next / Prev episode buttons in topbar
     const prevBtn = document.getElementById('movie-topbar-prev-ep');
     const nextBtn = document.getElementById('movie-topbar-next-ep');
-    const epNumInt = parseInt(epNumber, 10);
     if (prevBtn) {
       prevBtn.style.display = epNumInt > 1 ? 'inline-flex' : 'none';
       prevBtn.onclick = () => playAnimeEpisode(slug, epNumInt - 1);

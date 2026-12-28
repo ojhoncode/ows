@@ -964,7 +964,7 @@ def _ping_endpoint(base_url: str, api_key: str = None, timeout: float = 1.5) -> 
         return {
             "reachable": bool(exe),
             "loading": False,
-            "error": None if exe else "Antigravity CLI (`agy`) not found in PATH",
+            "error": None if exe else "Antigravity CLI (`agy`) not found in PATH or default install folders",
         }
     base = resolve_url(_normalize_base(base_url))
     headers = _safe_build_headers(api_key, base)

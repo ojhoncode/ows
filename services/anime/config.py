@@ -4,7 +4,7 @@ APP_PORT = int(os.getenv("APP_PORT", "7000"))
 APP_HOST = os.getenv("APP_HOST", "127.0.0.1")
 
 # --- Sumber katalog & streaming anime (Tatap Engine) ---
-HI_BASE = os.getenv("HI_BASE", "https://hianime.at")
+HI_BASE = os.getenv("HI_BASE", "https://hianime.fm")
 OTAKU_BASE = os.getenv("OTAKU_BASE", "https://ww2.otakudesu.biz")
 HI_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 XOR_KEY = b"otaku-embed-v1"

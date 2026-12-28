@@ -113,7 +113,7 @@ def _fetch_embed_cached(url: str, ttl: int = _EMBED_CACHE_TTL) -> str:
     cached = _mem_get(_embed_mem_cache, url)
     if cached:
         return cached
-    html = _fetch(url, referer="https://hianime.at/")
+    html = _fetch(url, referer=f"{HI_BASE}/")
     if html:
         _mem_set(_embed_mem_cache, url, html, ttl)
     return html
@@ -268,8 +268,8 @@ def scrape_genres():
     html = _fetch(BROWSE_API)
     out, seen = [], set()
     for m in re.finditer(
-        r'<a href="https?://hianime\.at/genres/([a-z0-9-]+)"\s+title="([^"]+)"',
-        html):
+        r'<a[^>]*href="(?:https?://(?:www\.)?hianime\.[a-z]+)?/genres/([a-z0-9-]+)"[^>]*title="([^"]+)"',
+        html, re.S):
         slug = m.group(1).lower()
         title = htmlmod.unescape(m.group(2)).strip()
         if slug in seen or not slug or not title:

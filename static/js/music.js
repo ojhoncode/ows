@@ -232,6 +232,68 @@ let _lyricsRaw = null;
 let _syncedLyrics = [];
 let _activeLyricIndex = -1;
 let _isFetchingLyrics = false;
+let _lyricsOffsetSec = 0;
+
+const _LYRICS_OFFSETS_KEY = 'odysseus_music_lyrics_offsets';
+
+function _readLyricsOffsetsMap() {
+  try {
+    const raw = localStorage.getItem(_LYRICS_OFFSETS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function _loadLyricsOffset(videoId) {
+  if (!videoId) return 0;
+  const map = _readLyricsOffsetsMap();
+  const val = parseFloat(map[videoId]);
+  if (Number.isNaN(val)) return 0;
+  return Math.max(-30, Math.min(30, Math.round(val * 10) / 10));
+}
+
+function _saveLyricsOffset(videoId, offsetSec) {
+  if (!videoId) return;
+  try {
+    const map = _readLyricsOffsetsMap();
+    const clean = Math.max(-30, Math.min(30, Math.round(offsetSec * 10) / 10));
+    if (clean === 0) {
+      delete map[videoId];
+    } else {
+      map[videoId] = clean;
+      const keys = Object.keys(map);
+      if (keys.length > 200) {
+        keys.slice(0, keys.length - 200).forEach(k => delete map[k]);
+      }
+    }
+    localStorage.setItem(_LYRICS_OFFSETS_KEY, JSON.stringify(map));
+  } catch (_) {}
+}
+
+function _formatLyricsOffset(offsetSec) {
+  const clean = Math.round((offsetSec || 0) * 10) / 10;
+  if (clean === 0) return '0.0s';
+  return `${clean > 0 ? '+' : ''}${clean.toFixed(1)}s`;
+}
+
+function _adjustLyricsOffset(deltaSec, reset = false) {
+  const next = reset ? 0 : Math.max(-30, Math.min(30, Math.round((_lyricsOffsetSec + deltaSec) * 10) / 10));
+  _lyricsOffsetSec = next;
+  _saveLyricsOffset(_activeVideoId, next);
+  const modal = document.getElementById('music-modal');
+  if (modal) {
+    const resetBtn = modal.querySelector('#lyrics-offset-reset');
+    if (resetBtn) {
+      resetBtn.textContent = _formatLyricsOffset(next);
+      resetBtn.classList.toggle('is-active', next !== 0);
+    }
+  }
+  const cur = _audioPlayer ? _audioPlayer.currentTime || 0 : 0;
+  _syncLyricsHighlight(cur, true);
+}
 
 _initSidebarControls();
 _initAudioPlayer();
@@ -979,6 +1041,7 @@ function _playVideo(videoId, queueSource = null, trackMeta = null) {
   _activeLyricIndex = -1;
   _syncedLyrics = [];
   _lyricsRaw = null;
+  _lyricsOffsetSec = _loadLyricsOffset(videoId);
   _isPlaying = true;
   if (!_inErrorAutoSkip) {
     _consecutiveErrorCount = 0;
@@ -1120,21 +1183,188 @@ function _parseLyrics(rawText) {
   _syncedLyrics = parsed;
 }
 
-function _syncLyricsHighlight(currentTimeSec) {
+const _COMIC_SMALL_WORDS = new Set([
+  'dari', 'dan', 'yang', 'ini', 'itu', 'nya', 'pun', 'tak', 'kan'
+]);
+
+function _splitComicRows(words) {
+  const n = words.length;
+  if (n === 0) return [];
+  // Kalimat pendek (>=3 kata): minimal 3 baris; kalimat panjang: maksimal 8 baris agar font tetap besar
+  let targetRows;
+  if (n <= 2) targetRows = n;
+  else if (n <= 6) targetRows = 3;
+  else if (n <= 9) targetRows = 4;
+  else if (n <= 12) targetRows = 5;
+  else if (n <= 15) targetRows = 6;
+  else if (n <= 18) targetRows = 7;
+  else targetRows = 8;
+
+  const totalChars = words.reduce((acc, w) => acc + w.length + 1, 0);
+  const targetChars = totalChars / targetRows;
+  const rows = [];
+  let cur = [];
+  let curChars = 0;
+
+  for (let i = 0; i < n; i++) {
+    const w = words[i];
+    const wLen = w.length + 1;
+    const wordsLeft = n - i;
+    const rowsLeft = targetRows - rows.length;
+    if (
+      cur.length > 0 &&
+      rowsLeft > 1 &&
+      (wordsLeft <= rowsLeft - 1 || (curChars + wLen * 0.45 > targetChars && wordsLeft >= rowsLeft))
+    ) {
+      rows.push(cur);
+      cur = [w];
+      curChars = wLen;
+    } else {
+      cur.push(w);
+      curChars += wLen;
+    }
+  }
+  if (cur.length > 0) rows.push(cur);
+  while (rows.length > 8) {
+    const last = rows.pop();
+    rows[rows.length - 1].push(...last);
+  }
+  return rows;
+}
+
+function _renderComicWordsHtml(text, lineIdx) {
+  const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return { html: '', rowCount: 0 };
+  let maxLen = 0;
+  let heroIdx = 0;
+  words.forEach((w, i) => {
+    const bare = w.replace(/[^\p{L}\p{N}]/gu, '');
+    if (bare.length > maxLen) {
+      maxLen = bare.length;
+      heroIdx = i;
+    }
+  });
+  const rows = _splitComicRows(words);
+  let wIdx = 0;
+  const html = rows.map(rowWords => {
+    const inner = rowWords.map(word => {
+      const bare = word.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+      const isTinyPop = (bare.length >= 1 && bare.length <= 2) || bare === 'the';
+      const isSmall = !isTinyPop && _COMIC_SMALL_WORDS.has(bare) && !/[!?]/.test(word);
+      const isBang = /[!?]/.test(word);
+      let sizeTier = 'md';
+      if (isTinyPop || isBang || (wIdx === heroIdx && maxLen >= 4)) {
+        sizeTier = 'xl';
+      } else if (isSmall) {
+        sizeTier = 'sm';
+      } else if ((wIdx + lineIdx) % 3 === 0) {
+        sizeTier = 'lg';
+      }
+      const f = (wIdx + lineIdx * 5) % 6;
+      const c = (wIdx * 5 + lineIdx * 2) % 6;
+      const s = (wIdx * 3 + lineIdx + 1) % 6;
+      const delayMs = Math.min(wIdx * 45, 360);
+      wIdx += 1;
+      return `<span class="music-comic-word" data-wfont="${f}" data-wcolor="${c}" data-wstyle="${s}" data-wsize="${sizeTier}" style="--cw-delay:${delayMs}ms;">${_escapeHtml(word)}</span>`;
+    }).join('');
+    return `<span class="music-comic-row">${inner}</span>`;
+  }).join('');
+  return { html, rowCount: rows.length };
+}
+
+function _fitComicLineSize(modal) {
+  const wrap = modal.querySelector('#music-synced-lyrics-container');
+  const stage = modal.querySelector('#music-comic-stage');
+  const lineBtn = modal.querySelector('#music-comic-line');
+  if (!stage || !lineBtn) return;
+
+  // Reset inline override so CSS base size per row count applies
+  lineBtn.style.removeProperty('--comic-line-size');
+  const availW = Math.max(180, stage.clientWidth - 28);
+  const rows = lineBtn.querySelectorAll('.music-comic-row');
+  if (!rows.length) return;
+
+  const isMobile = window.innerWidth <= 920;
+  const wrapH = wrap && wrap.clientHeight > 120 ? wrap.clientHeight - 88 : 0;
+  const maxH = Math.max(140, isMobile ? window.innerHeight * 0.38 : (wrapH || window.innerHeight * 0.56));
+
+  let curPx = parseFloat(getComputedStyle(lineBtn).fontSize) || 32;
+  for (let pass = 0; pass < 3; pass++) {
+    let maxRowW = 0;
+    rows.forEach(r => {
+      if (r.scrollWidth > maxRowW) maxRowW = r.scrollWidth;
+    });
+    const curH = lineBtn.scrollHeight;
+    let ratio = 1;
+    if (maxRowW > availW) ratio = Math.min(ratio, (availW / maxRowW) * 0.92);
+    if (curH > maxH) ratio = Math.min(ratio, (maxH / curH) * 0.92);
+    if (ratio >= 0.99) break;
+    const nextPx = Math.max(11, curPx * ratio);
+    if (Math.abs(nextPx - curPx) < 0.5) break;
+    curPx = nextPx;
+    lineBtn.style.setProperty('--comic-line-size', `${curPx.toFixed(1)}px`);
+  }
+}
+
+let _comicResizeTimer = null;
+if (typeof window !== 'undefined' && !window._owsComicResizeBound) {
+  window._owsComicResizeBound = true;
+  window.addEventListener('resize', () => {
+    clearTimeout(_comicResizeTimer);
+    _comicResizeTimer = setTimeout(() => {
+      const modal = document.getElementById('music-modal');
+      if (modal && _npOpen && _deckViewMode === 'lyrics' && _syncedLyrics.length > 0) {
+        _fitComicLineSize(modal);
+      }
+    }, 80);
+  });
+}
+
+function _updateComicLyricStage(modal) {
+  const lineBtn = modal.querySelector('#music-comic-line');
+  if (!lineBtn || !_syncedLyrics || _syncedLyrics.length === 0) return;
+
+  const isWaiting = _activeLyricIndex < 0;
+  const displayIdx = isWaiting ? 0 : Math.min(_activeLyricIndex, _syncedLyrics.length - 1);
+  const item = _syncedLyrics[displayIdx];
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+  const rendered = _renderComicWordsHtml(item.text, displayIdx);
+
+  lineBtn.innerHTML = rendered.html;
+  lineBtn.setAttribute('data-rows', String(rendered.rowCount));
+  lineBtn.dataset.time = String(item.timeSec);
+  lineBtn.setAttribute('aria-label', `Putar dari baris: ${item.text}`);
+  lineBtn.classList.toggle('is-waiting', isWaiting);
+
+  const wrap = modal.querySelector('#music-synced-lyrics-container');
+  if (wrap) wrap.scrollTop = 0;
+
+  _fitComicLineSize(modal);
+
+  if (!reducedMotion) {
+    lineBtn.classList.remove('is-pop');
+    void lineBtn.offsetWidth;
+    lineBtn.classList.add('is-pop');
+  }
+}
+
+function _syncLyricsHighlight(currentTimeSec, force = false) {
   if (!_syncedLyrics || _syncedLyrics.length === 0) return;
+  const adjustedTime = (Number(currentTimeSec) || 0) + _lyricsOffsetSec;
   let newIdx = -1;
   for (let i = 0; i < _syncedLyrics.length; i++) {
-    if (currentTimeSec >= _syncedLyrics[i].timeSec) {
+    if (adjustedTime >= _syncedLyrics[i].timeSec) {
       newIdx = i;
     } else {
       break;
     }
   }
 
-  if (newIdx !== _activeLyricIndex && newIdx !== -1) {
+  if (newIdx !== _activeLyricIndex || force) {
     _activeLyricIndex = newIdx;
     const modal = document.getElementById('music-modal');
     if (modal) {
+      _updateComicLyricStage(modal);
       const scrollBehavior = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ? 'auto' : 'smooth';
       const lyricLines = modal.querySelectorAll('.music-lyric-line');
       lyricLines.forEach((el, idx) => {
@@ -2805,18 +3035,24 @@ function _renderNowPlayingDeck() {
     npOverlay.classList.toggle('open', !!_npOpen);
     let npRightHtml = '';
     if (_deckViewMode === 'lyrics') {
-      npRightHtml = '<div class="music-synced-lyrics-container" id="music-synced-lyrics-container">';
+      const hasSynced = _syncedLyrics.length > 0;
+      npRightHtml = `<div class="music-synced-lyrics-container ${hasSynced ? 'is-comic-mode' : ''}" id="music-synced-lyrics-container">`;
       if (_isFetchingLyrics) {
-        npRightHtml += '<div class="music-lyrics-state">Loading lyrics...</div>';
-      } else if (_syncedLyrics.length > 0) {
-        _syncedLyrics.forEach((item, idx) => {
-          const isActive = idx === _activeLyricIndex;
-          npRightHtml += `<div class="music-lyric-line ${isActive ? 'active' : ''}" role="button" tabindex="0" data-time="${item.timeSec}" aria-label="Seek to ${_escapeHtml(item.text)}">${_escapeHtml(item.text)}</div>`;
-        });
+        npRightHtml += '<div class="music-lyrics-state">Memuat lirik...</div>';
+      } else if (hasSynced) {
+        const isWaiting = _activeLyricIndex < 0;
+        const displayIdx = isWaiting ? 0 : Math.min(_activeLyricIndex, _syncedLyrics.length - 1);
+        const item = _syncedLyrics[displayIdx];
+        const rendered = _renderComicWordsHtml(item.text, displayIdx);
+        npRightHtml += `
+          <div class="music-comic-stage" id="music-comic-stage" aria-live="polite">
+            <button type="button" class="music-comic-line ${isWaiting ? 'is-waiting' : 'is-pop'}" id="music-comic-line" data-rows="${rendered.rowCount}" data-time="${item.timeSec}" aria-label="Putar dari baris: ${_escapeHtml(item.text)}">${rendered.html}</button>
+          </div>
+        `;
       } else if (_lyricsRaw) {
         npRightHtml += `<div class="music-lyrics-raw">${_escapeHtml(_lyricsRaw)}</div>`;
       } else {
-        npRightHtml += '<div class="music-lyrics-state">No lyrics available for this track.</div>';
+        npRightHtml += '<div class="music-lyrics-state">Lirik tidak tersedia untuk lagu ini.</div>';
       }
       npRightHtml += '</div>';
     } else {
@@ -2840,18 +3076,46 @@ function _renderNowPlayingDeck() {
       }</div>`;
     }
 
+    const showSyncControl = _deckViewMode === 'lyrics' && _syncedLyrics.length > 0;
+    const syncControlHtml = showSyncControl
+      ? `
+        <div class="music-lyrics-sync-bar" role="group" aria-label="Atur kecepatan sinkronisasi lirik">
+          <button type="button" class="music-lyrics-sync-btn" id="lyrics-offset-minus" title="Lirik lebih lambat (-0.5d)" aria-label="Perlambat lirik 0.5 detik">&minus;</button>
+          <button type="button" class="music-lyrics-sync-readout ${_lyricsOffsetSec !== 0 ? 'is-active' : ''}" id="lyrics-offset-reset" title="Klik untuk reset timing lirik ke 0.0d" aria-label="Reset offset lirik">${_formatLyricsOffset(_lyricsOffsetSec)}</button>
+          <button type="button" class="music-lyrics-sync-btn" id="lyrics-offset-plus" title="Lirik lebih cepat (+0.5d)" aria-label="Percepat lirik 0.5 detik">+</button>
+        </div>
+      `
+      : '';
+
+    const isLyricsMode = _deckViewMode === 'lyrics';
+    const coverHtml = isLyricsMode
+      ? `
+        <div class="aeri-np-vinyl ${_isPlaying && _activeVideoId ? '' : 'is-paused'}" id="music-vinyl-disc" aria-label="Cover album piringan berputar">
+          <div class="aeri-np-vinyl-rotor">
+            ${_activeVideoId
+              ? `<img src="${coverUrl}" id="music-cover-img" class="aeri-np-vinyl-art" width="340" height="340" alt="Cover art" onerror="this.style.opacity='0.4';">`
+              : `<div class="aeri-np-vinyl-art-empty"><svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div>`
+            }
+          </div>
+          <div class="aeri-np-vinyl-sheen" aria-hidden="true"></div>
+          <div class="aeri-np-vinyl-hole" aria-hidden="true"></div>
+        </div>
+      `
+      : (_activeVideoId
+          ? `<img src="${coverUrl}" id="music-cover-img" class="aeri-np-cover" width="340" height="340" alt="Cover art" onerror="this.style.opacity='0.4';">`
+          : `<div class="aeri-np-cover-empty"><svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div>`
+        );
+
     npOverlay.innerHTML = `
       <div class="aeri-np-header">
+        ${syncControlHtml}
         <button type="button" class="aeri-icon-btn" id="np-close-btn" title="Close Now Playing" aria-label="Close Now Playing">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
         </button>
       </div>
       <div class="aeri-np-body">
         <div class="aeri-np-left">
-          ${_activeVideoId
-            ? `<img src="${coverUrl}" id="music-cover-img" class="aeri-np-cover" width="340" height="340" alt="Cover art" onerror="this.style.opacity='0.4';">`
-            : `<div class="aeri-np-cover-empty"><svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div>`
-          }
+          ${coverHtml}
           <div class="aeri-np-meta">
             <div class="aeri-np-title">${_escapeHtml(title)}</div>
             <div class="aeri-np-artist">${_escapeHtml(artist)}</div>
@@ -2863,10 +3127,25 @@ function _renderNowPlayingDeck() {
       </div>
     `;
 
+    if (_deckViewMode === 'lyrics' && _syncedLyrics.length > 0 && _npOpen) {
+      const parentModal = document.getElementById('music-modal');
+      if (parentModal) requestAnimationFrame(() => _fitComicLineSize(parentModal));
+    }
+
+    npOverlay.querySelector('#lyrics-offset-minus')?.addEventListener('click', () => _adjustLyricsOffset(-0.5));
+    npOverlay.querySelector('#lyrics-offset-plus')?.addEventListener('click', () => _adjustLyricsOffset(0.5));
+    npOverlay.querySelector('#lyrics-offset-reset')?.addEventListener('click', () => _adjustLyricsOffset(0, true));
     npOverlay.querySelector('#np-close-btn')?.addEventListener('click', () => {
       _npOpen = false;
       _renderNowPlayingDeck();
       _updateNavTabStyles();
+    });
+    npOverlay.querySelector('#music-comic-line')?.addEventListener('click', (e) => {
+      const sec = parseFloat(e.currentTarget.dataset.time);
+      if (!Number.isNaN(sec) && _audioPlayer) {
+        _audioPlayer.currentTime = Math.max(0, sec - _lyricsOffsetSec);
+        if (_audioPlayer.paused) _audioPlayer.play().catch(() => {});
+      }
     });
     npOverlay.querySelectorAll('.music-lyric-line[data-time]').forEach(line => {
       line.addEventListener('click', () => {

@@ -237,7 +237,7 @@ def _is_title_match(target_title: str, candidate_title: str) -> bool:
     return overlap >= 0.55
 
 
-def resolve_stream(title_or_slug: str, ep: int = 1) -> dict:
+def resolve_stream(title_or_slug: str, ep: int = 1, title_hint: str = "") -> dict:
     """Selesaikan URL stream m3u8 Otakudesu untuk anime & episode tertentu.
     Return dict terstandar dengan master m3u8, variants, referer, server name, dsb.
     """
@@ -249,8 +249,10 @@ def resolve_stream(title_or_slug: str, ep: int = 1) -> dict:
     if "otakudesu" in title_or_slug and "/anime/" in title_or_slug:
         episodes = get_episodes(title_or_slug)
     else:
-        # Coba ambil langsung jika title_or_slug merupakan slug anime otakudesu yang valid
-        if "-" in title_or_slug and not " " in title_or_slug:
+        # Lewati direct slug fetch jika slug berakhiran ID numerik HiAnime (mis. *-122)
+        # karena di Otakudesu slug tersebut selalu 301 -> 404.
+        looks_like_hianime_slug = bool(re.search(r'-\d+$', title_or_slug or ""))
+        if "-" in title_or_slug and " " not in title_or_slug and not looks_like_hianime_slug:
             try:
                 direct_url = f"{OTAKU_BASE}/anime/{title_or_slug.strip('/')}/"
                 direct_eps = get_episodes(direct_url)
@@ -264,29 +266,35 @@ def resolve_stream(title_or_slug: str, ep: int = 1) -> dict:
             # dan angka suffix ID hianime (cth: "attack-on-titan-season-3-866")
             clean_str = re.sub(r'-[a-z0-9]{5,10}$', '', title_or_slug)
             clean_title = re.sub(r'-\d+$', '', clean_str).replace("-", " ").strip()
-            search_res = search(clean_title)
-            if not search_res and clean_title != title_or_slug:
-                raw_title = re.sub(r'-\d+$', '', title_or_slug).replace("-", " ").strip()
-                search_res = search(raw_title)
+            search_candidates = []
+            if title_hint and title_hint.strip():
+                search_candidates.append(title_hint.strip())
+            if clean_title and clean_title not in search_candidates:
+                search_candidates.append(clean_title)
+            raw_title = re.sub(r'-\d+$', '', title_or_slug).replace("-", " ").strip()
+            if raw_title and raw_title not in search_candidates:
+                search_candidates.append(raw_title)
+            base_for_simp = (title_hint or clean_title).strip()
+            simplified = re.sub(r'\b(?:season\s*\d+|\d+(?:nd|rd|th|st)\s*season|part\s*\d+|s\d+)\b', '', base_for_simp, flags=re.I).strip()
+            if simplified and simplified not in search_candidates:
+                search_candidates.append(simplified)
 
-            if not search_res:
-                # Coba cari tanpa embel-embel nomor season/part jika pencarian awal kosong
-                simplified = re.sub(r'\b(?:season\s*\d+|\d+(?:nd|rd|th|st)\s*season|part\s*\d+|s\d+)\b', '', clean_title, flags=re.I).strip()
-                if simplified and simplified != clean_title:
-                    search_res = search(simplified)
-
-            if not search_res:
-                raise RuntimeError(f"Anime '{title_or_slug}' tidak ditemukan di Otakudesu")
-
-            # Validasi kecocokan judul: wajib lolos verifikasi, jangan pernah fallback buta ke res[0]
             matched_item = None
-            for cand in search_res:
-                if _is_title_match(clean_title, cand.get("title", "")):
-                    matched_item = cand
+            for query_try in search_candidates:
+                search_res = search(query_try)
+                if not search_res:
+                    continue
+                for cand in search_res:
+                    if _is_title_match(query_try, cand.get("title", "")) or (
+                        clean_title and clean_title != query_try and _is_title_match(clean_title, cand.get("title", ""))
+                    ):
+                        matched_item = cand
+                        break
+                if matched_item:
                     break
 
             if not matched_item:
-                raise RuntimeError(f"Anime '{title_or_slug}' tidak memiliki judul yang cocok di Otakudesu")
+                raise RuntimeError(f"Anime '{title_hint or title_or_slug}' tidak ditemukan di Otakudesu")
 
             # Ambil episode dari hasil pencarian yang terverifikasi cocok
             episodes = get_episodes(matched_item["url"])

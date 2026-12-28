@@ -1856,64 +1856,74 @@ async def resolve(slug: str = Query(""), ep: int = Query(1), mode: str = Query("
                 got = await loop.run_in_executor(None, lambda: anichan.resolve_stream(slug, ep, mode, q))
             except Exception as e:
                 last_error = e
-                if source == "auto" or not source:
+                try:
+                    maps = await loop.run_in_executor(None, lambda: hi.hianime_episodes(slug))
+                    got = await loop.run_in_executor(None, lambda: hi.hianime_m3u8(maps, ep, mode, slug))
+                    active_source = "hianime"
+                    cache_slug = slug
+                    is_failover = True
+                    failover_from = "anichan"
+                except Exception:
+                    pass
+                if not got:
                     try:
-                        maps = await loop.run_in_executor(None, lambda: hi.hianime_episodes(slug))
-                        got = await loop.run_in_executor(None, lambda: hi.hianime_m3u8(maps, ep, mode, slug))
-                        active_source = "hianime"
-                        cache_slug = slug
+                        got = await loop.run_in_executor(None, lambda: otaku.resolve_stream(slug, ep, title_hint=title))
+                        active_source = "otakudesu"
+                        cache_slug = f"otakudesu:{slug}"
+                        is_failover = True
+                        failover_from = "anichan"
                     except Exception:
                         pass
         elif active_source == "otakudesu":
             try:
-                got = await loop.run_in_executor(None, lambda: otaku.resolve_stream(slug, ep))
+                got = await loop.run_in_executor(None, lambda: otaku.resolve_stream(slug, ep, title_hint=title))
             except Exception as e:
                 last_error = e
-                # Fallback ke hianime kalau user pakai auto
-                if source == "auto" or not source:
+                # Failover otomatis ke HiAnime lalu AniChan bila judul tidak ada / gagal di Otakudesu
+                try:
+                    maps = await loop.run_in_executor(None, lambda: hi.hianime_episodes(slug))
+                    got = await loop.run_in_executor(None, lambda: hi.hianime_m3u8(maps, ep, mode, slug))
+                    active_source = "hianime"
+                    cache_slug = slug
+                    is_failover = True
+                    failover_from = "otakudesu"
+                except Exception as hi_err:
+                    last_error = hi_err
+                if not got:
                     try:
-                        maps = await loop.run_in_executor(None, lambda: hi.hianime_episodes(slug))
-                        got = await loop.run_in_executor(None, lambda: hi.hianime_m3u8(maps, ep, mode, slug))
-                        active_source = "hianime"
-                        cache_slug = slug
-                    except Exception:
-                        pass
-                    if not got:
-                        try:
-                            got = await loop.run_in_executor(None, lambda: anichan.resolve_stream(slug, ep, mode, q))
-                            active_source = "anichan"
-                            cache_slug = f"anichan:{slug}"
-                            is_failover = True
-                            failover_from = "otakudesu"
-                            _set_failover(slug, "anichan")
-                        except Exception:
-                            pass
+                        got = await loop.run_in_executor(None, lambda: anichan.resolve_stream(slug, ep, mode, q))
+                        active_source = "anichan"
+                        cache_slug = f"anichan:{slug}"
+                        is_failover = True
+                        failover_from = "otakudesu"
+                        _set_failover(slug, "anichan")
+                    except Exception as anichan_err:
+                        last_error = anichan_err
         else:
             try:
                 maps = await loop.run_in_executor(None, lambda: hi.hianime_episodes(slug))
                 got = await loop.run_in_executor(None, lambda: hi.hianime_m3u8(maps, ep, mode, slug))
             except Exception as e:
                 last_error = e
-                # Fallback ke otakudesu jika hianime gagal
-                if source == "auto" or not source:
+                # Failover otomatis ke Otakudesu lalu AniChan jika HiAnime gagal
+                try:
+                    got = await loop.run_in_executor(None, lambda: otaku.resolve_stream(slug, ep, title_hint=title))
+                    active_source = "otakudesu"
+                    cache_slug = f"otakudesu:{slug}"
+                    is_failover = True
+                    failover_from = "hianime"
+                except Exception:
+                    pass
+                if not got:
                     try:
-                        got = await loop.run_in_executor(None, lambda: otaku.resolve_stream(slug, ep))
-                        active_source = "otakudesu"
-                        cache_slug = f"otakudesu:{slug}"
-                    except Exception:
-                        pass
-                    # JIKA HIANIME & OTAKUDESU GAGAL (KASUS EYESHIELD 21):
-                    # Failover otomatis per-judul ke AniChan langsung ke HLS M3U8
-                    if not got:
-                        try:
-                            got = await loop.run_in_executor(None, lambda: anichan.resolve_stream(slug, ep, mode, q))
-                            active_source = "anichan"
-                            cache_slug = f"anichan:{slug}"
-                            is_failover = True
-                            failover_from = "hianime"
-                            _set_failover(slug, "anichan")
-                        except Exception as anichan_err:
-                            last_error = anichan_err
+                        got = await loop.run_in_executor(None, lambda: anichan.resolve_stream(slug, ep, mode, q))
+                        active_source = "anichan"
+                        cache_slug = f"anichan:{slug}"
+                        is_failover = True
+                        failover_from = "hianime"
+                        _set_failover(slug, "anichan")
+                    except Exception as anichan_err:
+                        last_error = anichan_err
 
         if not got:
             raise last_error or RuntimeError("Stream gagal di-resolve dari semua sumber")
@@ -2361,7 +2371,7 @@ async def _fetch_sub_text(target_url, ref):
             if m_ref not in candidates:
                 candidates.append(m_ref)
 
-    for f_ref in ("https://megaplay.buzz/", "https://megaplay.top/", "https://zokoanime.video/", "https://megacloud.blog/", "https://hianime.at/", "https://hianime.to/", ""):
+    for f_ref in ("https://megaplay.buzz/", "https://megaplay.top/", "https://zokoanime.video/", "https://megacloud.blog/", "https://hianime.fm/", "https://hianime.at/", "https://hianime.to/", ""):
         if f_ref not in candidates:
             candidates.append(f_ref)
 

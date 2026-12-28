@@ -7,14 +7,17 @@ from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import Response
 
 from services.content_rewards import (
+    ClippoService,
     ContentRewardsService,
     FilterCriteria,
+    ProviderRegistry,
     ScraperError,
     SortField,
+    build_default_registry,
     usd_to_cents,
 )
 
@@ -72,9 +75,103 @@ def _build_criteria(
 
 def setup_contentrewards_routes(
     service: ContentRewardsService | None = None,
+    *,
+    clippo_service: ClippoService | None = None,
+    registry: ProviderRegistry | None = None,
 ) -> APIRouter:
     router = APIRouter(prefix="/api/content-rewards", tags=["content-rewards"])
     svc = service or ContentRewardsService()
+    reg = registry or build_default_registry(whop_service=svc, clippo_service=clippo_service)
+
+    @router.get("/providers")
+    async def list_providers():
+        return {"providers": reg.list_info()}
+
+    @router.get("/providers/{provider_id}/campaigns")
+    async def list_provider_campaigns(provider_id: str, request: Request):
+        provider = reg.get(provider_id)
+        if provider is None:
+            raise HTTPException(status_code=404, detail=f"Provider {provider_id!r} tidak ditemukan.")
+        params: dict[str, object] = {}
+        for key in request.query_params.keys():
+            vals = request.query_params.getlist(key)
+            params[key] = vals if key in ("platform", "payout_type") else vals[-1]
+        try:
+            return await provider.list_campaigns_from_params(params)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except ScraperError as exc:
+            logger.warning("Clipper provider '%s' upstream failure: %s", provider_id, exc)
+            raise HTTPException(
+                status_code=502,
+                detail=f"Gagal mengambil data dari {provider.info.label}: {exc}",
+            ) from exc
+
+    @router.get("/providers/{provider_id}/campaigns/{item_id}")
+    async def get_provider_campaign_detail(provider_id: str, item_id: str):
+        provider = reg.get(provider_id)
+        if provider is None:
+            raise HTTPException(status_code=404, detail=f"Provider {provider_id!r} tidak ditemukan.")
+        detail_fn = getattr(provider, "get_detail", None)
+        if not callable(detail_fn):
+            raise HTTPException(
+                status_code=404,
+                detail=f"Preview detail tidak tersedia untuk provider {provider.info.label}.",
+            )
+        try:
+            return await detail_fn(item_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except ScraperError as exc:
+            logger.warning("Clipper detail '%s/%s' upstream failure: %s", provider_id, item_id, exc)
+            raise HTTPException(
+                status_code=502,
+                detail=f"Gagal mengambil detail dari {provider.info.label}: {exc}",
+            ) from exc
+
+    @router.get("/providers/{provider_id}/export")
+    async def export_provider_campaigns(
+        provider_id: str,
+        request: Request,
+        format: _ExportFormat = Query(default="csv"),
+    ):
+        provider = reg.get(provider_id)
+        if provider is None:
+            raise HTTPException(status_code=404, detail=f"Provider {provider_id!r} tidak ditemukan.")
+        params: dict[str, object] = {}
+        for key in request.query_params.keys():
+            if key == "format":
+                continue
+            vals = request.query_params.getlist(key)
+            params[key] = vals if key in ("platform", "payout_type") else vals[-1]
+        try:
+            result = await provider.list_campaigns_from_params(params)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except ScraperError as exc:
+            logger.warning("Clipper export '%s' upstream failure: %s", provider_id, exc)
+            raise HTTPException(
+                status_code=502,
+                detail=f"Gagal mengekspor data dari {provider.info.label}: {exc}",
+            ) from exc
+
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M")
+        records = result.get("campaigns") or []
+        if format == "json":
+            return Response(
+                content=provider.export_json_bytes(records),
+                media_type="application/json; charset=utf-8",
+                headers={
+                    "Content-Disposition": f'attachment; filename="clipper-{provider.info.id}-{stamp}.json"'
+                },
+            )
+        return Response(
+            content=provider.export_csv_bytes(records),
+            media_type="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="clipper-{provider.info.id}-{stamp}.csv"'
+            },
+        )
 
     @router.get("/campaigns")
     async def list_campaigns(

@@ -809,8 +809,6 @@ app.include_router(setup_careerops_routes())
 from routes.contentrewards_routes import setup_contentrewards_routes
 app.include_router(setup_contentrewards_routes())
 
-
-
 # Backup (export/import user data)
 from routes.backup_routes import setup_backup_routes
 app.include_router(setup_backup_routes(memory_manager, preset_manager, skills_manager))

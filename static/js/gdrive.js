@@ -181,13 +181,18 @@ async function _renderBody() {
 
 function _renderSetup(body, existingClientId = '', allowBack = false) {
   const hasAccounts = Boolean(allowBack || (_gdriveState.accounts && _gdriveState.accounts.length > 0));
-  const redirectHint = `${window.location.origin}/api/gdrive/callback`;
+  const redirectHint = _gdriveState.redirect_uri || `${window.location.origin}/api/gdrive/callback`;
+  const altRedirectHint = redirectHint.includes('127.0.0.1')
+    ? redirectHint.replace('127.0.0.1', 'localhost')
+    : (redirectHint.includes('localhost') ? redirectHint.replace('localhost', '127.0.0.1') : '');
   body.innerHTML = `
     <div class="gdrive-setup">
       <p class="gdrive-setup-info">
         Connect Google Drive credentials to enable Personal Cloud storage and multi-account switching.
         See the <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">Google Cloud Console</a> to create OAuth 2.0 Client Credentials.
-        Redirect URI: <code>${_esc(redirectHint)}</code>
+        <br>Redirect URI: <code id="gdrive-redirect-uri-code">${_esc(redirectHint)}</code>
+        <button type="button" class="gdrive-btn outline" id="gdrive-copy-redirect-btn" style="padding:2px 8px;font-size:11px;margin-left:6px;">Copy</button>
+        ${altRedirectHint ? `<br><span style="opacity:.75;font-size:11.5px;">Tip: tambahkan juga <code>${_esc(altRedirectHint)}</code> jika membuka OWS lewat host tersebut. Jika status OAuth app masih <b>Testing</b>, masukkan email Gmail Anda di daftar <b>Test users</b>.</span>` : ''}
       </p>
       <div class="gdrive-field">
         <label for="gdrive-client-id">Client ID</label>
@@ -236,6 +241,12 @@ function _renderSetup(body, existingClientId = '', allowBack = false) {
     body.querySelector('#gdrive-setup-back-btn')?.addEventListener('click', closeSetupToDrive);
   }
 
+  body.querySelector('#gdrive-copy-redirect-btn')?.addEventListener('click', () => {
+    navigator.clipboard?.writeText(redirectHint)
+      .then(() => _showToast('Redirect URI copied'))
+      .catch(() => _showToast('Select and copy the Redirect URI manually', true));
+  });
+
   body.querySelector('#gdrive-save-config-btn')?.addEventListener('click', async () => {
     const clientId = body.querySelector('#gdrive-client-id').value.trim();
     const clientSecret = body.querySelector('#gdrive-client-secret').value.trim();
@@ -268,38 +279,144 @@ function _renderSetup(body, existingClientId = '', allowBack = false) {
   });
 }
 
+let _oauthCleanup = null;
+
 async function _startOAuth() {
+  if (_oauthCleanup) {
+    _oauthCleanup();
+    _oauthCleanup = null;
+  }
+  const body = document.getElementById('gdrive-body');
   try {
+    const prevAuthAt = Number(_gdriveState.last_auth_at || 0);
+    const prevEmails = new Set((_gdriveState.accounts || []).map(a => a.email));
     const data = await _apiGet('/auth-url');
     if (!data.url) throw new Error('No authorization URL returned');
+    const authUrl = data.url;
+    const usedRedirect = data.redirect_uri || _gdriveState.redirect_uri || `${window.location.origin}/api/gdrive/callback`;
 
-    const w = 600, h = 650;
-    const left = (window.screen.width / 2) - (w / 2);
-    const top = (window.screen.height / 2) - (h / 2);
-    const popup = window.open(data.url, 'gdrive-auth', `width=${w},height=${h},left=${left},top=${top}`);
+    // Render waiting screen immediately so desktop WebView2 (where window.open
+    // hands off to an external browser and returns null) and popup-blocked
+    // browsers never silently abort the flow.
+    if (body) {
+      body.innerHTML = `
+        <div class="gdrive-setup" style="text-align:center;">
+          <div class="gdrive-spinner" style="margin:0 auto 12px;"></div>
+          <p class="gdrive-setup-info" style="text-align:center;">
+            Menunggu otorisasi Google di browser...<br>
+            <span style="opacity:.75;font-size:12px;">Redirect URI aktif: <code>${_esc(usedRedirect)}</code></span>
+          </p>
+          <div class="gdrive-setup-actions" style="justify-content:center;flex-wrap:wrap;gap:8px;">
+            <a class="gdrive-btn" href="${_esc(authUrl)}" target="_blank" rel="noopener" id="gdrive-open-auth-link">Buka Login Google</a>
+            <button type="button" class="gdrive-btn outline" id="gdrive-copy-auth-link">Salin Link</button>
+            <button type="button" class="gdrive-btn outline" id="gdrive-check-auth-btn">Cek Status</button>
+            <button type="button" class="gdrive-btn outline" id="gdrive-cancel-auth-btn">Batal</button>
+          </div>
+          <p id="gdrive-oauth-status-note" style="opacity:.7;font-size:11.5px;margin-top:12px;">
+            Jika halaman login Google tidak terbuka otomatis, klik <b>Buka Login Google</b> di atas.
+          </p>
+        </div>
+      `;
+    }
 
-    let closedCheckTimer = null;
+    let popup = null;
+    try {
+      const w = 600, h = 650;
+      const left = (window.screen.width / 2) - (w / 2);
+      const top = (window.screen.height / 2) - (h / 2);
+      popup = window.open(authUrl, 'gdrive-auth', `width=${w},height=${h},left=${left},top=${top}`);
+    } catch (_) {
+      popup = null;
+    }
+
+    let stopped = false;
+    let pollTimer = null;
+    let maxTimer = null;
+
     const cleanup = () => {
-      if (closedCheckTimer) clearInterval(closedCheckTimer);
+      stopped = true;
+      if (pollTimer) clearInterval(pollTimer);
+      if (maxTimer) clearTimeout(maxTimer);
       window.removeEventListener('message', listener);
+      if (_oauthCleanup === cleanup) _oauthCleanup = null;
+    };
+    _oauthCleanup = cleanup;
+
+    const finishSuccess = () => {
+      if (stopped) return;
+      cleanup();
+      try { if (popup && !popup.closed) popup.close(); } catch (_) {}
+      _showToast('Google Drive account connected successfully');
+      _renderBody();
+    };
+
+    const finishError = (msg) => {
+      if (stopped) return;
+      cleanup();
+      _showToast(`Authorization failed: ${msg}`, true);
+      if (body) {
+        const note = body.querySelector('#gdrive-oauth-status-note');
+        if (note) {
+          note.innerHTML = `<span style="color:var(--red,#e06c75);">${_esc(msg)}</span>`;
+        }
+        const cancelBtn = body.querySelector('#gdrive-cancel-auth-btn');
+        if (cancelBtn) cancelBtn.textContent = 'Kembali';
+        const spinner = body.querySelector('.gdrive-spinner');
+        if (spinner) spinner.style.display = 'none';
+      }
+    };
+
+    const checkStatus = async () => {
+      if (stopped || !_open) return;
+      try {
+        const status = await _apiGet('/status');
+        const nextEmails = (status.accounts || []).map(a => a.email);
+        const hasNewAccount = nextEmails.some(em => !prevEmails.has(em));
+        const authAt = Number(status.last_auth_at || 0);
+        if (authAt > prevAuthAt) {
+          if (status.last_auth_ok) {
+            _gdriveState = status;
+            finishSuccess();
+            return;
+          }
+          if (status.last_auth_error) {
+            finishError(status.last_auth_error);
+            return;
+          }
+        }
+        if (hasNewAccount) {
+          _gdriveState = status;
+          finishSuccess();
+        }
+      } catch (_) {}
     };
 
     const listener = (event) => {
       if (event.data && event.data.type === 'gdrive-auth-success') {
-        cleanup();
-        if (popup && !popup.closed) popup.close();
-        _showToast('Google Drive account connected successfully');
-        _renderBody();
+        finishSuccess();
       }
     };
     window.addEventListener('message', listener);
 
-    closedCheckTimer = setInterval(() => {
-      if (!popup || popup.closed) {
+    body?.querySelector('#gdrive-copy-auth-link')?.addEventListener('click', () => {
+      navigator.clipboard?.writeText(authUrl)
+        .then(() => _showToast('Authorization link copied'))
+        .catch(() => _showToast('Failed to copy link', true));
+    });
+    body?.querySelector('#gdrive-check-auth-btn')?.addEventListener('click', checkStatus);
+    body?.querySelector('#gdrive-cancel-auth-btn')?.addEventListener('click', () => {
+      cleanup();
+      _renderBody();
+    });
+
+    pollTimer = setInterval(checkStatus, 2500);
+    maxTimer = setTimeout(() => {
+      if (!stopped) {
         cleanup();
+        _showToast('Authorization timed out. Please try again.', true);
         _renderBody();
       }
-    }, 1200);
+    }, 300000);
   } catch (e) {
     _showToast(`Authorization failed: ${e.message}`, true);
   }
@@ -2568,6 +2685,10 @@ export function openPanel() {
 
 export function closePanel() {
   _open = false;
+  if (_oauthCleanup) {
+    _oauthCleanup();
+    _oauthCleanup = null;
+  }
   document.body.classList.remove('gdrive-active');
 
   const container = _getContainer();

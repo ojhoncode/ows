@@ -43,12 +43,106 @@ def is_antigravity_cli_base(url: Optional[str]) -> bool:
     return (url or "").strip().lower().startswith("agy://")
 
 
+def _no_window_kwargs() -> Dict[str, Any]:
+    if os.name == "nt":
+        return {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)}
+    return {}
+
+
+def _windows_registry_path() -> str:
+    """Read fresh User + Machine PATH from Windows Registry (handles stale OWS.exe PATH)."""
+    if os.name != "nt":
+        return ""
+    try:
+        import winreg
+    except Exception:
+        return ""
+
+    entries: List[str] = []
+    locations = (
+        (winreg.HKEY_CURRENT_USER, r"Environment"),
+        (winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"),
+    )
+    for root, subkey in locations:
+        try:
+            with winreg.OpenKey(root, subkey) as key:
+                val, _ = winreg.QueryValueEx(key, "Path")
+            if val:
+                for part in str(val).split(";"):
+                    expanded = os.path.expandvars(part.strip().strip('"'))
+                    if expanded:
+                        entries.append(expanded)
+        except Exception:
+            continue
+    return os.pathsep.join(entries)
+
+
+def _candidate_agy_paths() -> List[Path]:
+    """Return common installation paths for the `agy` CLI binary across OSes."""
+    home = Path.home()
+    candidates: List[Path] = []
+    if os.name == "nt":
+        local_app = os.environ.get("LOCALAPPDATA") or str(home / "AppData" / "Local")
+        roaming_app = os.environ.get("APPDATA") or str(home / "AppData" / "Roaming")
+        prog_files = os.environ.get("ProgramFiles") or r"C:\Program Files"
+        dirs = [
+            Path(local_app) / "agy" / "bin",
+            home / ".gemini" / "antigravity-cli" / "bin",
+            home / ".local" / "bin",
+            Path(local_app) / "Programs" / "Antigravity" / "bin",
+            Path(local_app) / "Programs" / "antigravity-cli" / "bin",
+            Path(local_app) / "Programs" / "antigravity-cli",
+            Path(local_app) / "antigravity-cli" / "bin",
+            Path(local_app) / "Antigravity" / "bin",
+            Path(roaming_app) / "npm",
+            Path(prog_files) / "Antigravity" / "bin",
+            Path(prog_files) / "agy" / "bin",
+        ]
+        names = ("agy.exe", "agy.cmd")
+    else:
+        dirs = [
+            home / ".gemini" / "antigravity-cli" / "bin",
+            home / ".local" / "bin",
+            Path("/usr/local/bin"),
+            Path("/opt/homebrew/bin"),
+        ]
+        names = ("agy",)
+
+    for d in dirs:
+        for name in names:
+            candidates.append(d / name)
+    return candidates
+
+
 def find_agy_executable() -> Optional[str]:
-    """Locate the `agy` CLI binary in PATH."""
-    for cand in ("agy", "agy.exe", "agy.cmd"):
+    """Locate the `agy` CLI binary via env override, PATH, fresh Windows Registry PATH, or default install dirs."""
+    for env_key in ("AGY_PATH", "ANTIGRAVITY_CLI_PATH"):
+        raw = (os.environ.get(env_key) or "").strip().strip('"').strip("'")
+        if raw:
+            expanded = os.path.expanduser(os.path.expandvars(raw))
+            if os.path.isfile(expanded):
+                return expanded
+
+    exe_names = ("agy", "agy.exe", "agy.cmd") if os.name == "nt" else ("agy",)
+    for cand in exe_names:
         found = shutil.which(cand)
         if found:
             return found
+
+    if os.name == "nt":
+        reg_path = _windows_registry_path()
+        if reg_path:
+            for cand in exe_names:
+                found = shutil.which(cand, path=reg_path)
+                if found:
+                    return found
+
+    for path_cand in _candidate_agy_paths():
+        try:
+            if path_cand.is_file():
+                return str(path_cand)
+        except Exception:
+            continue
     return None
 
 
@@ -215,6 +309,7 @@ def fetch_models_detailed(timeout: float = 15.0) -> List[Dict[str, str]]:
             timeout=timeout,
             encoding="utf-8",
             errors="replace",
+            **_no_window_kwargs(),
         )
         combined = f"{res.stdout or ''}\n{res.stderr or ''}"
         return _parse_models_output(combined)
@@ -240,6 +335,7 @@ def list_registered_mcp_servers(timeout: float = 10.0) -> List[Dict[str, str]]:
             timeout=timeout,
             encoding="utf-8",
             errors="replace",
+            **_no_window_kwargs(),
         )
         rows = []
         for idx, line in enumerate((res.stdout or "").splitlines()):
@@ -269,7 +365,11 @@ def check_cli_status(timeout: float = 12.0) -> Dict[str, Any]:
             "authenticated": False,
             "models": [],
             "mcp_servers": [],
-            "error": "Binary `agy` tidak ditemukan di PATH.",
+            "error": (
+                "Binary `agy` (Antigravity CLI) tidak ditemukan di PATH maupun folder instalasi default. "
+                "Pastikan Antigravity CLI (`agy`) sudah terinstal (berbeda dari aplikasi desktop jika terpisah), "
+                "lalu restart OWS atau set environment variable `AGY_PATH` ke lokasi `agy.exe`."
+            ),
         }
     models = fetch_models_detailed(timeout=timeout)
     mcp_rows = list_registered_mcp_servers(timeout=min(8.0, timeout))
@@ -357,6 +457,7 @@ def sync_mcp_servers_to_agy(owner: Optional[str], include_builtin: bool = True) 
                 timeout=12,
                 encoding="utf-8",
                 errors="replace",
+                **_no_window_kwargs(),
             )
             if res.returncode == 0:
                 registered.append(item["name"])
@@ -682,7 +783,7 @@ async def stream_agy_chat(
 
     exe = find_agy_executable()
     if not exe:
-        yield f'event: error\ndata: {json.dumps({"error": "Antigravity CLI (`agy`) tidak ditemukan di PATH.", "status": 503})}\n\n'
+        yield f'event: error\ndata: {json.dumps({"error": "Antigravity CLI (`agy`) tidak ditemukan di PATH maupun folder instalasi default. Pastikan `agy` sudah terinstal lalu restart OWS atau set `AGY_PATH`.", "status": 503})}\n\n'
         return
 
     lock = _session_lock_for(session_id or "_anon")
