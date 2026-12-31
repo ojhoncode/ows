@@ -1679,12 +1679,10 @@
   letter-spacing: 0.025em;
   overflow-wrap: break-word;
   word-break: break-word;
-  color: var(--cw-fill, #ffe033);
+  color: var(--cw-fill, #ffffff);
   -webkit-text-stroke: 2.5px #141218;
   paint-order: stroke fill;
-  text-shadow:
-    2.5px 2.5px 0 #141218,
-    4px 4px 0 var(--cw-shadow, #ff3b5c);
+  text-shadow: 2.5px 2.5px 0 #141218;
   transform: rotate(var(--cw-tilt, 0deg)) var(--cw-xform, none);
   transition: filter 140ms ease;
 }
@@ -1705,9 +1703,7 @@
 .music-container .music-comic-word[data-wsize="xl"] {
   font-size: 1.48em;
   -webkit-text-stroke: 3.4px #141218;
-  text-shadow:
-    3px 3px 0 #141218,
-    5.5px 5.5px 0 var(--cw-shadow, #ff3b5c);
+  text-shadow: 3px 3px 0 #141218;
 }
 
 .music-container .music-comic-line.is-pop .music-comic-word {
@@ -1715,50 +1711,59 @@
   animation-delay: var(--cw-delay, 0ms);
 }
 
-/* Classic Comic-Book Font Families (pre-installed on Windows, zero blocking) */
-.music-container .music-comic-word[data-wfont="0"] {
-  font-family: 'Showcard Gothic', 'Impact', 'Arial Black', sans-serif;
+/* Custom Comic Lyric Fonts (bundled in /static/fonts/comic/) */
+@font-face {
+  font-family: 'Ohmanly';
+  src: url('/static/fonts/comic/Ohmanly.otf') format('opentype');
+  font-display: swap;
 }
-.music-container .music-comic-word[data-wfont="1"] {
-  font-family: 'Comic Sans MS', 'Segoe Print', cursive, sans-serif;
+@font-face {
+  font-family: 'Hey Comic';
+  src: url('/static/fonts/comic/HeyComic.ttf') format('truetype');
+  font-display: swap;
 }
-.music-container .music-comic-word[data-wfont="2"] {
-  font-family: 'Cooper Black', 'Bodoni MT Black', 'Georgia', serif;
+@font-face {
+  font-family: 'Kenjiro Matcha';
+  src: url('/static/fonts/comic/KenjiroMatcha.ttf') format('truetype');
+  font-display: swap;
 }
-.music-container .music-comic-word[data-wfont="3"] {
-  font-family: 'Snap ITC', 'Showcard Gothic', 'Arial Black', sans-serif;
+@font-face {
+  font-family: 'Comic Neue Sans';
+  src: url('/static/fonts/comic/ComicNeueSansID.ttf') format('truetype');
+  font-display: swap;
 }
-.music-container .music-comic-word[data-wfont="4"] {
-  font-family: 'Kristen ITC', 'Segoe Print', 'Comic Sans MS', cursive;
-}
-.music-container .music-comic-word[data-wfont="5"] {
-  font-family: 'Impact', 'Segoe UI Black', 'Arial Black', sans-serif;
+@font-face {
+  font-family: 'Ngaco';
+  src: url('/static/fonts/comic/Ngaco.ttf') format('truetype');
+  font-display: swap;
 }
 
-/* Per-word comic pop colors (all outlined in #141218 for high contrast inside bubbles) */
-.music-container .music-comic-word[data-wcolor="0"] {
-  --cw-fill: #ffbe0b;
-  --cw-shadow: #ff006e;
+/* Randomized per-word Comic Font Families */
+.music-container .music-comic-word[data-wfont="0"] {
+  font-family: 'Ohmanly', sans-serif;
 }
-.music-container .music-comic-word[data-wcolor="1"] {
-  --cw-fill: #ff2e55;
-  --cw-shadow: #ffe033;
+.music-container .music-comic-word[data-wfont="1"] {
+  font-family: 'Hey Comic', cursive, sans-serif;
 }
-.music-container .music-comic-word[data-wcolor="2"] {
-  --cw-fill: #00b4ff;
-  --cw-shadow: #ff2e55;
+.music-container .music-comic-word[data-wfont="2"] {
+  font-family: 'Kenjiro Matcha', cursive, sans-serif;
 }
-.music-container .music-comic-word[data-wcolor="3"] {
-  --cw-fill: #37d63f;
-  --cw-shadow: #ff9f1c;
+.music-container .music-comic-word[data-wfont="3"] {
+  font-family: 'Comic Neue Sans', sans-serif;
 }
-.music-container .music-comic-word[data-wcolor="4"] {
-  --cw-fill: #ff7a00;
-  --cw-shadow: #00b4ff;
+.music-container .music-comic-word[data-wfont="4"] {
+  font-family: 'Ngaco', cursive, sans-serif;
 }
+
+/* Uniform white lyric color with dark comic outline for high contrast */
+.music-container .music-comic-word[data-wcolor="0"],
+.music-container .music-comic-word[data-wcolor="1"],
+.music-container .music-comic-word[data-wcolor="2"],
+.music-container .music-comic-word[data-wcolor="3"],
+.music-container .music-comic-word[data-wcolor="4"],
 .music-container .music-comic-word[data-wcolor="5"] {
-  --cw-fill: #d946ef;
-  --cw-shadow: #ffe033;
+  --cw-fill: #ffffff;
+  --cw-shadow: #141218;
 }
 
 /* Per-word comic styles (varied angle, case, slant) */

@@ -420,10 +420,45 @@
   color: #fca5a5;
 }
 
+.gtc-tags-btn {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--accent-primary, #60a5fa) 45%, var(--border));
+  background: color-mix(in srgb, var(--accent-primary, #60a5fa) 12%, transparent);
+  color: var(--fg);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.gtc-tags-btn:hover:not(:disabled),
+.gtc-tags-btn.active {
+  background: color-mix(in srgb, var(--accent-primary, #60a5fa) 24%, transparent);
+  border-color: color-mix(in srgb, var(--accent-primary, #60a5fa) 70%, var(--border));
+}
+
+.gtc-tags-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .gtc-tags-wrap {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.gtc-tags-note {
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--muted, #9aa0a6);
+  line-height: 1.4;
 }
 
 .gtc-tag-chip {

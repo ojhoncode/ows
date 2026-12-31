@@ -877,6 +877,9 @@ app.include_router(setup_vault_routes())
 from routes.antigravity_routes import create_antigravity_routes
 app.include_router(create_antigravity_routes())
 
+from routes.artcoding_routes import create_artcoding_routes
+app.include_router(create_artcoding_routes())
+
 # Google Drive integration
 from routes.gdrive_routes import setup_gdrive_routes
 from routes.gdrive_sync import setup_gdrive_sync_routes, gdrive_sync_loop

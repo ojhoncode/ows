@@ -337,15 +337,17 @@ def api_search(cred: dict[str, Any], phone: str, mode: str) -> dict[str, Any]:
         device_id=cred["clientDeviceId"],
     )
     meta = dig(body, "meta.httpStatusCode")
+    err_code = dig(body, "meta.errorCode")
     err_msg = dig(body, "meta.errorMessage", "unknown error")
+    detail_msg = f"HTTP {code}/{meta}" + (f" [{err_code}]" if err_code else "") + f": {err_msg}"
     if code == 403 or meta == 403:
         raise GtcError(
-            f"HTTP {code}/{meta}: {err_msg}",
+            detail_msg,
             status_code=403,
             captcha_required=True,
         )
     if code != 200 or meta != 200:
-        raise GtcError(f"HTTP {code}/{meta}: {err_msg}", status_code=400)
+        raise GtcError(detail_msg, status_code=400)
     return body
 
 
@@ -942,12 +944,28 @@ def setup_getcontact_routes() -> APIRouter:
             if exc.captcha_required:
                 _, cred = get_active_cred(store, req.account)
                 image = await asyncio.to_thread(api_refresh_captcha, cred)
-                return {
-                    "ok": False,
-                    "captchaRequired": True,
-                    "captchaImage": image,
-                    "message": str(exc),
-                }
+                if image:
+                    return {
+                        "ok": False,
+                        "captchaRequired": True,
+                        "captchaImage": image,
+                        "message": str(exc),
+                    }
+                detail = str(exc)
+                if mode in ("tags", "both"):
+                    try:
+                        sub = await asyncio.to_thread(api_subscription, cred)
+                        nd = dig(sub, "result.subscriptionInfo.usage.numberDetail") or {}
+                        rem = nd.get("remainingCount")
+                        lim = nd.get("limit")
+                        if rem == 0 or lim == 0:
+                            detail = (
+                                f"Akses daftar Tags dibatasi oleh GetContact ({exc}). "
+                                f"Kuota numberDetail akun Anda saat ini {rem}/{lim} (memerlukan GetContact Premium atau paket aktif)."
+                            )
+                    except Exception:
+                        pass
+                raise HTTPException(status_code=403, detail=detail) from exc
             raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
 
         formatted["account"] = name

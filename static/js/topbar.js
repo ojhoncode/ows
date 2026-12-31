@@ -25,6 +25,7 @@ function initTopbar() {
   const musicBtn = document.getElementById('topbar-music-btn');
   const gdriveBtn = document.getElementById('topbar-gdrive-btn');
   const tgdriveBtn = document.getElementById('topbar-tgdrive-btn');
+  const artcodingBtn = document.getElementById('topbar-artcoding-btn');
   const extrasBtn = document.getElementById('topbar-extras-btn');
   const extrasContainer = document.getElementById('extras-container');
 
@@ -40,7 +41,10 @@ function initTopbar() {
     _closeDocPanel();
     closeAllDropdowns();
     document.body.classList.add('extras-active');
-    document.body.classList.remove('home-active', 'cinema-active', 'music-active', 'gdrive-active', 'tgdrive-active', 'getanything-active');
+    document.body.classList.remove('home-active', 'cinema-active', 'music-active', 'gdrive-active', 'tgdrive-active', 'getanything-active', 'artcoding-active');
+    if (window.artcodingModule && window.artcodingModule.closePanel) {
+      try { window.artcodingModule.closePanel(); } catch (_) {}
+    }
 
     if (window.movieModule && window.movieModule.closePanel) {
       try { window.movieModule.closePanel(); } catch (_) {}
@@ -80,6 +84,9 @@ function initTopbar() {
       if (window.musicModule && window.musicModule.closePanel) {
         try { window.musicModule.closePanel(); } catch (_) {}
       }
+      if (window.artcodingModule && window.artcodingModule.closePanel) {
+        try { window.artcodingModule.closePanel(); } catch (_) {}
+      }
       closeExtrasView();
       document.body.classList.remove('music-active', 'extras-active');
       if (window.homeModule && window.homeModule.showHome) {
@@ -112,6 +119,9 @@ function initTopbar() {
       if (window.getAnythingModule && window.getAnythingModule.closePanel) {
         window.getAnythingModule.closePanel();
       }
+      if (window.artcodingModule && window.artcodingModule.closePanel) {
+        window.artcodingModule.closePanel();
+      }
       const chatContainer = document.getElementById('chat-container');
       if (chatContainer) chatContainer.style.display = '';
 
@@ -134,6 +144,9 @@ function initTopbar() {
       e.preventDefault();
       e.stopPropagation();
       _closeDocPanel();
+      if (window.artcodingModule && window.artcodingModule.closePanel) {
+        try { window.artcodingModule.closePanel(); } catch (_) {}
+      }
       closeExtrasView();
       if (window.movieModule && typeof window.movieModule.openPanel === 'function') {
         window.movieModule.openPanel();
@@ -149,6 +162,9 @@ function initTopbar() {
       e.preventDefault();
       e.stopPropagation();
       _closeDocPanel();
+      if (window.artcodingModule && window.artcodingModule.closePanel) {
+        try { window.artcodingModule.closePanel(); } catch (_) {}
+      }
       closeExtrasView();
       if (window.musicModule && typeof window.musicModule.openPanel === 'function') {
         window.musicModule.openPanel();
@@ -191,6 +207,9 @@ function initTopbar() {
   if (gdriveBtn) {
     gdriveBtn.addEventListener('click', () => {
       _closeDocPanel();
+      if (window.artcodingModule && window.artcodingModule.closePanel) {
+        try { window.artcodingModule.closePanel(); } catch (_) {}
+      }
       const orig = document.getElementById('tool-gdrive-btn') || document.getElementById('rail-gdrive');
       if (orig) orig.click();
     });
@@ -199,10 +218,29 @@ function initTopbar() {
   if (tgdriveBtn) {
     tgdriveBtn.addEventListener('click', () => {
       _closeDocPanel();
+      if (window.artcodingModule && window.artcodingModule.closePanel) {
+        try { window.artcodingModule.closePanel(); } catch (_) {}
+      }
       if (window.tgdriveModule && typeof window.tgdriveModule.openPanel === 'function') {
         window.tgdriveModule.openPanel();
       } else {
         import('./tgdrive.js').then(m => (m.default?.openPanel || m.openPanel)?.());
+      }
+    });
+  }
+
+  if (artcodingBtn) {
+    artcodingBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      _closeDocPanel();
+      closeExtrasView();
+      if (window.artcodingModule && typeof window.artcodingModule.openPanel === 'function') {
+        window.artcodingModule.openPanel();
+      } else {
+        import('./artcoding.js?v=17')
+          .then(m => (m.openPanel || m.default?.openPanel)?.())
+          .catch(err => console.error('Failed to load ArtCoding:', err));
       }
     });
   }
@@ -213,6 +251,9 @@ function initTopbar() {
       e.preventDefault();
       e.stopPropagation();
       _closeDocPanel();
+      if (window.artcodingModule && window.artcodingModule.closePanel) {
+        try { window.artcodingModule.closePanel(); } catch (_) {}
+      }
       closeExtrasView();
       if (window.getAnythingModule && window.getAnythingModule.openPanel) {
         window.getAnythingModule.openPanel();
@@ -611,6 +652,7 @@ function initTopbar() {
     const isGdrive = document.body.classList.contains('gdrive-active');
     const isTgdrive = document.body.classList.contains('tgdrive-active');
     const isGetanything = document.body.classList.contains('getanything-active');
+    const isArtcoding = document.body.classList.contains('artcoding-active');
     const isExtras = document.body.classList.contains('extras-active');
 
     const isCinemaMini = document.body.classList.contains('cinema-mini-active');
@@ -624,11 +666,12 @@ function initTopbar() {
     if (gdriveBtn) gdriveBtn.classList.toggle('active', isGdrive);
     if (tgdriveBtn) tgdriveBtn.classList.toggle('active', isTgdrive);
     if (getanythingBtn) getanythingBtn.classList.toggle('active', isGetanything);
+    if (artcodingBtn) artcodingBtn.classList.toggle('active', isArtcoding);
     if (extrasBtn) extrasBtn.classList.toggle('active', isExtras);
-    if (chatBtn) chatBtn.classList.toggle('active', !isHome && !isCinema && !isMusic && !isGdrive && !isTgdrive && !isGetanything && !isExtras);
+    if (chatBtn) chatBtn.classList.toggle('active', !isHome && !isCinema && !isMusic && !isGdrive && !isTgdrive && !isGetanything && !isArtcoding && !isExtras);
 
     // If leaving chat into any other view, ensure doc panel is closed immediately
-    const isNonChat = isHome || isCinema || isMusic || isGdrive || isTgdrive || isGetanything || isExtras;
+    const isNonChat = isHome || isCinema || isMusic || isGdrive || isTgdrive || isGetanything || isArtcoding || isExtras;
     if (isNonChat && (document.body.classList.contains('doc-view') || document.getElementById('doc-editor-pane'))) {
       _closeDocPanel();
     }
@@ -654,9 +697,13 @@ function initTopbar() {
       'tab-home': '#topbar-home-btn',
       'tab-chat': '#topbar-chat-btn',
       'tab-cinema': '#topbar-cinema-btn',
+      'tool-music': '#topbar-music-btn',
       'tab-gdrive': '#topbar-gdrive-btn',
-      'email-section': '#topbar-email-btn',
-      'tool-music': '#topbar-item-music',
+      'tab-tgdrive': '#topbar-tgdrive-btn',
+      'tab-getanything': '#topbar-getanything-btn',
+      'tab-artcoding': '#topbar-artcoding-btn',
+      'tab-extras': '#topbar-extras-btn',
+      'email-section': '#topbar-item-email',
       'tool-docs': '#topbar-item-docs',
       'tool-library': '#topbar-item-docs',
       'tool-notes': '#topbar-item-notes',
@@ -676,6 +723,7 @@ function initTopbar() {
       'tool-getcontact': '#topbar-item-getcontact',
       'tool-careerops': '#topbar-item-careerops',
       'tool-contentrewards': '#topbar-item-contentrewards',
+      'tool-theme': '#topbar-theme-btn',
       'sidebar-settings-btn': '#topbar-settings-btn'
     };
 
@@ -695,7 +743,7 @@ function initTopbar() {
     const groups = [
       {
         wrap: document.getElementById('group-productivity'),
-        items: ['#topbar-item-docs', '#topbar-item-notes', '#topbar-item-tasks', '#topbar-item-calendar']
+        items: ['#topbar-item-docs', '#topbar-item-notes', '#topbar-item-tasks', '#topbar-item-calendar', '#topbar-item-email']
       },
       {
         wrap: document.getElementById('group-ai'),
@@ -711,6 +759,14 @@ function initTopbar() {
       });
       g.wrap.style.display = hasVisibleItem ? '' : 'none';
     });
+
+    // Update Extras empty state if all tiles are hidden by Appearance settings
+    const extrasEmptyEl = document.getElementById('extras-empty');
+    if (extrasEmptyEl) {
+      const allTiles = Array.from(document.querySelectorAll('#extras-grid .extras-tile'));
+      const anyShown = allTiles.some(t => !t.hidden);
+      extrasEmptyEl.classList.toggle('visible', allTiles.length > 0 && !anyShown);
+    }
   }
 
   window.syncTopbarVis = syncTopbarVis;

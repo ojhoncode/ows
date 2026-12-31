@@ -32,6 +32,7 @@ body.music-active #sidebar,
 body.gdrive-active #sidebar,
 body.tgdrive-active #sidebar,
 body.getanything-active #sidebar,
+body.artcoding-active #sidebar,
 body.extras-active #sidebar,
 body.home-active #history-column,
 body.cinema-active #history-column,
@@ -39,8 +40,10 @@ body.music-active #history-column,
 body.gdrive-active #history-column,
 body.tgdrive-active #history-column,
 body.getanything-active #history-column,
+body.artcoding-active #history-column,
 body.extras-active #history-column,
 body.music-active #chat-container,
+body.artcoding-active #chat-container,
 body.extras-active #chat-container {
   display: none !important;
 }

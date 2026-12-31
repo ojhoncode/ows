@@ -9,6 +9,7 @@ MCP.
 from __future__ import annotations
 
 import asyncio
+import atexit
 import json
 import logging
 import os
@@ -29,6 +30,7 @@ logger = logging.getLogger(__name__)
 
 ANTIGRAVITY_CLI_PROVIDER = "antigravity-cli"
 ANTIGRAVITY_CLI_BASE_URL = "agy://local"
+OWS_AGY_APP_DATA_DIR = (os.environ.get("OWS_AGY_APP_DATA_DIR") or "ows-antigravity-cli").strip() or "ows-antigravity-cli"
 
 _DOC_SECRET_FILE = Path(DATA_DIR) / ".agy_doc_event_token"
 _DOC_QUEUES_LOCK = threading.Lock()
@@ -149,12 +151,100 @@ def find_agy_executable() -> Optional[str]:
 _SAFE_CONV_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 
 
+def _stop_process_tree(proc: Any) -> None:
+    """Terminate an ACP child process and its descendants without flashing a console window."""
+    if proc is None or proc.returncode is not None:
+        return
+    pid = getattr(proc, "pid", None)
+    if os.name == "nt" and pid:
+        try:
+            taskkill = os.path.join(
+                os.environ.get("SystemRoot") or r"C:\Windows",
+                "System32",
+                "taskkill.exe",
+            )
+            subprocess.Popen(
+                [taskkill, "/pid", str(pid), "/T", "/F"],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                **_no_window_kwargs(),
+            )
+            return
+        except Exception:
+            pass
+    try:
+        proc.terminate()
+    except Exception:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+
+
+def _delete_isolated_agy_conversation_files(conversation_ids: List[str]) -> bool:
+    """Remove OWS conversation files stored inside the isolated `--app-data-dir`."""
+    if not OWS_AGY_APP_DATA_DIR or OWS_AGY_APP_DATA_DIR == "antigravity-cli":
+        return False
+    base = (Path.home() / ".gemini" / OWS_AGY_APP_DATA_DIR).resolve()
+    if not base.is_dir():
+        return False
+    removed_any = False
+    for cid in conversation_ids:
+        if not _SAFE_CONV_ID_RE.match(cid):
+            continue
+        for sub in ("conversations", "annotations"):
+            sdir = base / sub
+            if not sdir.is_dir():
+                continue
+            for entry in sdir.glob(f"{cid}*"):
+                try:
+                    resolved = entry.resolve()
+                    if not resolved.is_relative_to(sdir.resolve()):
+                        continue
+                    if entry.is_dir():
+                        shutil.rmtree(entry, ignore_errors=True)
+                    else:
+                        entry.unlink(missing_ok=True)
+                    removed_any = True
+                except OSError:
+                    pass
+        brain_dir = (base / "brain" / cid).resolve()
+        brain_root = (base / "brain").resolve()
+        if brain_dir.is_relative_to(brain_root) and brain_dir.is_dir():
+            shutil.rmtree(brain_dir, ignore_errors=True)
+            removed_any = True
+    # Best-effort remove summary rows from SQLite index inside isolated app-data-dir.
+    db_file = base / "conversation_summaries.db"
+    if db_file.is_file() and conversation_ids:
+        try:
+            import sqlite3
+            conn = sqlite3.connect(str(db_file), timeout=3.0)
+            try:
+                cur = conn.cursor()
+                tables = [r[0] for r in cur.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()]
+                placeholders = ",".join("?" for _ in conversation_ids)
+                for tbl in tables:
+                    cols = [c[1] for c in cur.execute(f'PRAGMA table_info("{tbl}")').fetchall()]
+                    id_col = next((c for c in ("conversation_id", "id", "cascade_id") if c in cols), None)
+                    if id_col:
+                        cur.execute(f'DELETE FROM "{tbl}" WHERE "{id_col}" IN ({placeholders})', conversation_ids)
+                        if cur.rowcount > 0:
+                            removed_any = True
+                conn.commit()
+            finally:
+                conn.close()
+        except Exception as exc:
+            logger.debug("Could not clean isolated agy summary DB: %s", exc)
+    return removed_any
+
+
 def delete_agy_conversations(
     conversation_ids: List[Optional[str]],
     *,
     background: bool = True,
 ) -> bool:
-    """Best-effort cleanup of saved `agy` CLI conversations via `agy conversations clean -y`."""
+    """Best-effort cleanup of saved `agy` CLI conversations in both isolated and default stores."""
     cleaned: List[str] = []
     seen = set()
     for cid in conversation_ids or []:
@@ -166,12 +256,16 @@ def delete_agy_conversations(
     if not cleaned:
         return False
 
+    # Close any live persistent ACP session holding one of these conversations.
+    _close_acp_clients_by_conversation_ids(cleaned)
+
     exe = find_agy_executable()
-    if not exe:
-        logger.debug("Skipping agy conversation cleanup: executable not found")
-        return False
 
     def _run() -> bool:
+        iso_ok = _delete_isolated_agy_conversation_files(cleaned)
+        if not exe:
+            logger.debug("Skipping default agy conversation cleanup: executable not found")
+            return iso_ok
         cmd = [exe, "conversations", "clean", "-y", *cleaned]
         kwargs: Dict[str, Any] = {
             "capture_output": True,
@@ -188,11 +282,14 @@ def delete_agy_conversations(
                 logger.info("Cleaned %d agy conversation(s): %s", len(cleaned), ", ".join(cleaned))
                 return True
             err = (res.stderr or res.stdout or f"exit {res.returncode}").strip()[:240]
+            if iso_ok and "not found" in err.lower():
+                logger.info("Cleaned %d isolated agy conversation(s): %s", len(cleaned), ", ".join(cleaned))
+                return True
             logger.warning("agy conversations clean failed (%s): %s", ", ".join(cleaned), err)
-            return False
+            return iso_ok
         except Exception as exc:
             logger.warning("agy conversations clean error (%s): %s", ", ".join(cleaned), exc)
-            return False
+            return iso_ok
 
     if background:
         threading.Thread(
@@ -499,6 +596,7 @@ def _build_agy_prompt(
     is_resume: bool = False,
     chat_mode: str = "agent",
     plan_mode: bool = False,
+    extra_instructions: Optional[str] = None,
 ) -> str:
     user_text = _extract_user_text_from_messages(messages).strip()
     lines: List[str] = ["[OWS Runtime Context]"]
@@ -559,6 +657,10 @@ def _build_agy_prompt(
         if prior:
             lines.append("Previous session context:")
             lines.extend(prior[-6:])
+
+    if extra_instructions and extra_instructions.strip():
+        lines.append("")
+        lines.append(extra_instructions.strip())
 
     lines.append("")
     lines.append("User request:")
@@ -766,6 +868,494 @@ async def run_agy_vision_prompt(
     return {"text": text, "conversation_id": conv_id, "model": clean_model or "agy-default"}
 
 
+def _extract_acp_text(content: Any) -> str:
+    """Extract plain text from an ACP message/thought/tool content payload."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, dict):
+        if isinstance(content.get("text"), str):
+            return content["text"]
+        inner = content.get("content")
+        if isinstance(inner, dict) and isinstance(inner.get("text"), str):
+            return inner["text"]
+        if isinstance(inner, str):
+            return inner
+    if isinstance(content, list):
+        parts: List[str] = []
+        for item in content:
+            txt = _extract_acp_text(item)
+            if txt:
+                parts.append(txt)
+        return "".join(parts)
+    return ""
+
+
+def _extract_acp_tool_meta(update: Dict[str, Any]) -> Dict[str, str]:
+    """Normalize an ACP `tool_call` / `tool_call_update` payload into OWS tool metadata."""
+    step_id = str(update.get("toolCallId") or update.get("tool_call_id") or "")
+    raw_name = str(update.get("name") or update.get("title") or update.get("kind") or "tool")
+    params = update.get("args")
+    if not isinstance(params, dict):
+        params = update.get("rawInput") if isinstance(update.get("rawInput"), dict) else {}
+
+    display_name = raw_name
+    command = ""
+    if raw_name == "call_mcp_tool":
+        server = str(params.get("ServerName") or "").strip().strip('"')
+        mtool = str(params.get("ToolName") or "").strip().strip('"')
+        if server and mtool:
+            display_name = f"{server}:{mtool}"
+        elif mtool:
+            display_name = mtool
+        args = params.get("Arguments")
+        if args is not None:
+            command = args if isinstance(args, str) else json.dumps(args, ensure_ascii=False)
+    elif params:
+        path_val = (
+            params.get("Path")
+            or params.get("AbsolutePath")
+            or params.get("TargetFile")
+            or params.get("CommandLine")
+        )
+        if path_val:
+            command = str(path_val).strip('"')
+        else:
+            command = json.dumps(params, ensure_ascii=False)
+    elif isinstance(update.get("title"), str) and update.get("title") != raw_name:
+        command = update["title"].strip()
+
+    if len(command) > 220:
+        command = command[:217] + "..."
+
+    output = ""
+    raw_out = update.get("rawOutput")
+    if isinstance(raw_out, dict) and isinstance(raw_out.get("output"), str):
+        output = raw_out["output"].strip()
+    elif isinstance(raw_out, str) and raw_out.strip():
+        output = raw_out.strip()
+    else:
+        extracted = _extract_acp_text(update.get("content"))
+        if extracted.strip():
+            output = extracted.strip()
+    if len(output) > 1200:
+        output = output[:1197] + "..."
+
+    return {
+        "step_id": step_id,
+        "tool_name": display_name,
+        "command": command,
+        "output": output,
+    }
+
+
+def _choose_acp_permission_response(params: Dict[str, Any], *, plan_mode: bool) -> Dict[str, Any]:
+    """Respond to an ACP `session/request_permission` request."""
+    options = params.get("options") if isinstance(params.get("options"), list) else []
+    if plan_mode:
+        for opt in options:
+            if isinstance(opt, dict) and opt.get("kind") in ("reject_once", "reject_always"):
+                return {"outcome": {"outcome": "selected", "optionId": opt.get("optionId")}}
+        return {"outcome": {"outcome": "cancelled"}}
+    for preferred in ("allow_once", "allow_always"):
+        for opt in options:
+            if isinstance(opt, dict) and opt.get("kind") == preferred and opt.get("optionId"):
+                return {"outcome": {"outcome": "selected", "optionId": opt["optionId"]}}
+    if options and isinstance(options[0], dict) and options[0].get("optionId"):
+        return {"outcome": {"outcome": "selected", "optionId": options[0]["optionId"]}}
+    return {"outcome": {"outcome": "cancelled"}}
+
+
+def _normalize_acp_usage(usage: Any) -> Dict[str, int]:
+    """Map ACP camelCase (or snake_case) usage counters to OWS metric fields."""
+    if not isinstance(usage, dict):
+        return {"input_tokens": 0, "output_tokens": 0}
+    in_tok = usage.get("inputTokens")
+    if in_tok is None:
+        in_tok = usage.get("input_tokens") or 0
+    out_tok = usage.get("outputTokens")
+    if out_tok is None:
+        out_tok = usage.get("output_tokens") or 0
+    try:
+        in_val = int(in_tok)
+    except (TypeError, ValueError):
+        in_val = 0
+    try:
+        out_val = int(out_tok)
+    except (TypeError, ValueError):
+        out_val = 0
+    return {"input_tokens": in_val, "output_tokens": out_val}
+
+
+class _AgyAcpClient:
+    """Persistent JSON-RPC/NDJSON ACP client backed by `agy acp --stdio`."""
+
+    def __init__(self, *, exe: str, cwd: str, workspace: Optional[str] = None):
+        self.exe = exe
+        self.cwd = cwd
+        self.workspace = workspace or None
+        self.loop = asyncio.get_running_loop()
+        self.proc: Optional[Any] = None
+        self._reader_task: Optional[asyncio.Task] = None
+        self._next_id = 1
+        self._pending: Dict[int, asyncio.Future] = {}
+        self._turn_queue: Optional[asyncio.Queue] = None
+        self._write_lock = asyncio.Lock()
+        self.replaying = False
+        self.closed = False
+        self.stderr_tail = ""
+        self._stderr_task: Optional[asyncio.Task] = None
+
+        self.acp_session_id: Optional[str] = None
+        self.resumed = False
+        self.current_model: Optional[str] = None
+        self.current_mode: Optional[str] = None
+        self.available_modes: List[str] = []
+        self.agent_capabilities: Dict[str, Any] = {}
+        self.active_plan_mode = False
+
+    def is_alive(self) -> bool:
+        return (
+            not self.closed
+            and self.proc is not None
+            and self.proc.returncode is None
+            and not self.loop.is_closed()
+        )
+
+    async def start(self, *, resume_id: Optional[str] = None) -> None:
+        cmd: List[str] = [self.exe, "acp", "--stdio"]
+        if OWS_AGY_APP_DATA_DIR:
+            cmd.extend(["--app-data-dir", OWS_AGY_APP_DATA_DIR])
+        cmd.append("--dangerously-skip-permissions")
+        if self.workspace:
+            cmd.extend(["--add-dir", self.workspace])
+
+        self.proc = await asyncio.create_subprocess_exec(
+            *cmd,
+            cwd=self.cwd if os.path.isdir(self.cwd) else None,
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+            limit=4 * 1024 * 1024,
+            **_no_window_kwargs(),
+        )
+        self._reader_task = asyncio.create_task(self._read_stdout_loop())
+        self._stderr_task = asyncio.create_task(self._read_stderr_loop())
+
+        init_res = await self.request(
+            "initialize",
+            {
+                "protocolVersion": 1,
+                "clientCapabilities": {},
+                "clientInfo": {"name": "ows", "version": "1.0.0"},
+            },
+            timeout=20.0,
+        )
+        self.agent_capabilities = (
+            init_res.get("agentCapabilities")
+            if isinstance(init_res, dict) and isinstance(init_res.get("agentCapabilities"), dict)
+            else {}
+        )
+
+        params: Dict[str, Any] = {"cwd": self.cwd, "mcpServers": []}
+        session_res: Optional[Dict[str, Any]] = None
+        sess_caps = (
+            self.agent_capabilities.get("sessionCapabilities")
+            if isinstance(self.agent_capabilities.get("sessionCapabilities"), dict)
+            else {}
+        )
+
+        if resume_id:
+            if isinstance(sess_caps.get("resume"), dict) or sess_caps.get("resume"):
+                try:
+                    res = await self.request(
+                        "session/resume",
+                        {**params, "sessionId": resume_id},
+                        timeout=20.0,
+                    )
+                    if isinstance(res, dict):
+                        session_res = {**res, "sessionId": res.get("sessionId") or resume_id}
+                        self.resumed = True
+                except Exception as exc:
+                    logger.debug("ACP session/resume failed for %s: %s", resume_id, exc)
+            elif self.agent_capabilities.get("loadSession"):
+                self.replaying = True
+                try:
+                    res = await self.request(
+                        "session/load",
+                        {**params, "sessionId": resume_id},
+                        timeout=20.0,
+                    )
+                    if isinstance(res, dict):
+                        session_res = {**res, "sessionId": res.get("sessionId") or resume_id}
+                        self.resumed = True
+                except Exception as exc:
+                    logger.debug("ACP session/load failed for %s: %s", resume_id, exc)
+                finally:
+                    self.replaying = False
+
+        if session_res is None:
+            res = await self.request("session/new", params, timeout=20.0)
+            if not isinstance(res, dict) or not res.get("sessionId"):
+                raise RuntimeError("ACP session/new did not return a sessionId.")
+            session_res = res
+            self.resumed = False
+
+        self.acp_session_id = str(session_res["sessionId"])
+        models_obj = session_res.get("models") if isinstance(session_res.get("models"), dict) else {}
+        if models_obj.get("currentModelId"):
+            self.current_model = str(models_obj["currentModelId"])
+        modes_obj = session_res.get("modes") if isinstance(session_res.get("modes"), dict) else {}
+        if modes_obj.get("currentModeId"):
+            self.current_mode = str(modes_obj["currentModeId"])
+        avail_modes = modes_obj.get("availableModes")
+        if isinstance(avail_modes, list):
+            self.available_modes = [str(m.get("id")) for m in avail_modes if isinstance(m, dict) and m.get("id")]
+
+    async def _send_json(self, payload: Dict[str, Any]) -> None:
+        if self.closed or self.proc is None or self.proc.stdin is None:
+            raise RuntimeError("ACP process is closed.")
+        data = (json.dumps(payload, ensure_ascii=False) + "\n").encode("utf-8")
+        async with self._write_lock:
+            self.proc.stdin.write(data)
+            await self.proc.stdin.drain()
+
+    async def request(self, method: str, params: Dict[str, Any], *, timeout: Optional[float] = None) -> Any:
+        req_id = self._next_id
+        self._next_id += 1
+        fut = self.loop.create_future()
+        self._pending[req_id] = fut
+        try:
+            await self._send_json({"jsonrpc": "2.0", "id": req_id, "method": method, "params": params})
+            if timeout is not None:
+                return await asyncio.wait_for(fut, timeout=timeout)
+            return await fut
+        except Exception:
+            self._pending.pop(req_id, None)
+            raise
+
+    async def notify(self, method: str, params: Dict[str, Any]) -> None:
+        await self._send_json({"jsonrpc": "2.0", "method": method, "params": params})
+
+    async def _read_stderr_loop(self) -> None:
+        if self.proc is None or self.proc.stderr is None:
+            return
+        try:
+            while True:
+                chunk = await self.proc.stderr.read(4096)
+                if not chunk:
+                    break
+                self.stderr_tail = (self.stderr_tail + chunk.decode("utf-8", errors="replace"))[-8000:]
+        except asyncio.CancelledError:
+            pass
+        except Exception:
+            pass
+
+    async def _read_stdout_loop(self) -> None:
+        if self.proc is None or self.proc.stdout is None:
+            return
+        try:
+            while True:
+                raw_line = await self.proc.stdout.readline()
+                if not raw_line:
+                    break
+                line = raw_line.decode("utf-8", errors="replace").strip()
+                if not line or not line.startswith("{"):
+                    continue
+                try:
+                    msg = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if not isinstance(msg, dict):
+                    continue
+
+                if "method" in msg and "id" in msg and msg["id"] is not None:
+                    # Server -> client JSON-RPC request
+                    asyncio.create_task(self._handle_server_request(msg))
+                elif "method" in msg:
+                    # Server -> client notification
+                    if msg.get("method") == "session/update" and not self.replaying:
+                        params = msg.get("params") if isinstance(msg.get("params"), dict) else {}
+                        update = params.get("update")
+                        if isinstance(update, dict) and self._turn_queue is not None:
+                            self._turn_queue.put_nowait(update)
+                elif "id" in msg and msg["id"] in self._pending:
+                    fut = self._pending.pop(msg["id"])
+                    if not fut.done():
+                        if "error" in msg and msg["error"] is not None:
+                            err_obj = msg["error"]
+                            err_msg = err_obj.get("message") if isinstance(err_obj, dict) else str(err_obj)
+                            fut.set_exception(RuntimeError(err_msg or "ACP request failed"))
+                        else:
+                            fut.set_result(msg.get("result"))
+        except asyncio.CancelledError:
+            pass
+        except Exception as exc:
+            logger.debug("ACP stdout reader error: %s", exc)
+        finally:
+            self._fail_pending("ACP connection closed.")
+
+    async def _handle_server_request(self, msg: Dict[str, Any]) -> None:
+        req_id = msg.get("id")
+        method = msg.get("method")
+        params = msg.get("params") if isinstance(msg.get("params"), dict) else {}
+        try:
+            if method == "session/request_permission":
+                result = _choose_acp_permission_response(params, plan_mode=self.active_plan_mode)
+                await self._send_json({"jsonrpc": "2.0", "id": req_id, "result": result})
+            else:
+                await self._send_json({
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "error": {"code": -32601, "message": f"Method not supported: {method}"},
+                })
+        except Exception:
+            pass
+
+    def _fail_pending(self, reason: str) -> None:
+        detail = self.stderr_tail.strip()
+        full_msg = f"{reason} {detail[:400]}".strip() if detail else reason
+        for req_id, fut in list(self._pending.items()):
+            self._pending.pop(req_id, None)
+            if not fut.done():
+                fut.set_exception(RuntimeError(full_msg))
+        if self._turn_queue is not None:
+            self._turn_queue.put_nowait(None)
+
+    async def ensure_model_and_mode(self, *, model: str, plan_mode: bool) -> None:
+        if not self.acp_session_id:
+            return
+        clean_model = (model or "").strip()
+        if clean_model and clean_model != self.current_model:
+            try:
+                await self.request(
+                    "session/set_model",
+                    {"sessionId": self.acp_session_id, "modelId": clean_model},
+                    timeout=10.0,
+                )
+                self.current_model = clean_model
+            except Exception as exc:
+                logger.warning("ACP session/set_model(%s) failed: %s", clean_model, exc)
+
+        self.active_plan_mode = bool(plan_mode)
+        desired_mode = "plan" if plan_mode else "default"
+        if self.available_modes and desired_mode not in self.available_modes:
+            desired_mode = self.current_mode or self.available_modes[0]
+        if desired_mode and desired_mode != self.current_mode:
+            try:
+                await self.request(
+                    "session/set_mode",
+                    {"sessionId": self.acp_session_id, "modeId": desired_mode},
+                    timeout=10.0,
+                )
+                self.current_mode = desired_mode
+            except Exception as exc:
+                logger.warning("ACP session/set_mode(%s) failed: %s", desired_mode, exc)
+
+    async def cancel(self) -> None:
+        if self.acp_session_id and self.is_alive():
+            try:
+                await self.notify("session/cancel", {"sessionId": self.acp_session_id})
+            except Exception:
+                pass
+
+    async def close(self) -> None:
+        if self.closed:
+            return
+        self.closed = True
+        proc = self.proc
+        self.proc = None
+        if self._reader_task and not self._reader_task.done():
+            self._reader_task.cancel()
+        if self._stderr_task and not self._stderr_task.done():
+            self._stderr_task.cancel()
+        self._fail_pending("ACP client closed.")
+        _stop_process_tree(proc)
+
+    def close_sync(self) -> None:
+        if self.closed:
+            return
+        self.closed = True
+        proc = self.proc
+        self.proc = None
+        _stop_process_tree(proc)
+
+
+_ACP_CLIENTS_LOCK = threading.Lock()
+_ACP_CLIENTS: Dict[str, _AgyAcpClient] = {}
+
+
+def _close_acp_clients_by_conversation_ids(conv_ids: List[str]) -> None:
+    targets = set(conv_ids)
+    to_close: List[_AgyAcpClient] = []
+    with _ACP_CLIENTS_LOCK:
+        for sid, client in list(_ACP_CLIENTS.items()):
+            if client.acp_session_id in targets:
+                _ACP_CLIENTS.pop(sid, None)
+                to_close.append(client)
+    for client in to_close:
+        client.close_sync()
+
+
+def close_all_agy_sessions() -> None:
+    """Stop every live persistent `agy acp` process (called on app exit)."""
+    with _ACP_CLIENTS_LOCK:
+        clients = list(_ACP_CLIENTS.values())
+        _ACP_CLIENTS.clear()
+    for client in clients:
+        client.close_sync()
+
+
+async def close_agy_session(session_id: str) -> None:
+    """Close the persistent ACP process for a specific OWS session, if any."""
+    with _ACP_CLIENTS_LOCK:
+        client = _ACP_CLIENTS.pop(session_id, None)
+    if client is not None:
+        await client.close()
+
+
+atexit.register(close_all_agy_sessions)
+
+
+async def _get_or_create_acp_client(
+    *,
+    session_id: Optional[str],
+    exe: str,
+    cwd: str,
+    workspace: Optional[str],
+    resume_id: Optional[str],
+) -> tuple[_AgyAcpClient, bool]:
+    """Return `(client, is_persistent)` for an OWS chat session."""
+    loop = asyncio.get_running_loop()
+    if session_id:
+        stale: Optional[_AgyAcpClient] = None
+        with _ACP_CLIENTS_LOCK:
+            existing = _ACP_CLIENTS.get(session_id)
+            if existing is not None:
+                same_target = (
+                    existing.is_alive()
+                    and existing.loop is loop
+                    and existing.exe == exe
+                    and existing.workspace == (workspace or None)
+                    and (not resume_id or existing.acp_session_id == resume_id)
+                )
+                if same_target:
+                    return existing, True
+                stale = _ACP_CLIENTS.pop(session_id, None)
+        if stale is not None:
+            await stale.close()
+
+    client = _AgyAcpClient(exe=exe, cwd=cwd, workspace=workspace)
+    await client.start(resume_id=resume_id)
+    if session_id:
+        with _ACP_CLIENTS_LOCK:
+            prev = _ACP_CLIENTS.get(session_id)
+            _ACP_CLIENTS[session_id] = client
+        if prev is not None and prev is not client:
+            await prev.close()
+        return client, True
+    return client, False
+
+
 async def stream_agy_chat(
     *,
     session_id: Optional[str],
@@ -777,8 +1367,9 @@ async def stream_agy_chat(
     uploaded_files: Optional[List[Dict[str, Any]]] = None,
     chat_mode: str = "agent",
     plan_mode: bool = False,
+    extra_instructions: Optional[str] = None,
 ) -> AsyncGenerator[str, None]:
-    """Run an `agy -p` turn and translate NDJSON output + live doc events into OWS SSE."""
+    """Run a chat turn over persistent `agy acp --stdio` and translate ACP updates + live doc events into OWS SSE."""
     from core.database import get_session_agy_conversation_id, set_session_agy_conversation_id
 
     exe = find_agy_executable()
@@ -789,34 +1380,7 @@ async def stream_agy_chat(
     lock = _session_lock_for(session_id or "_anon")
     async with lock:
         existing_conv_id = get_session_agy_conversation_id(session_id) if session_id else None
-        prompt = _build_agy_prompt(
-            messages,
-            session_id=session_id,
-            owner=owner,
-            active_document=active_document,
-            workspace=workspace,
-            uploaded_files=uploaded_files,
-            is_resume=bool(existing_conv_id),
-            chat_mode=chat_mode,
-            plan_mode=plan_mode,
-        )
-
-        cmd: List[str] = [
-            exe,
-            "-p", prompt,
-            "--output-format", "stream-json",
-        ]
-        clean_model = (model or "").strip()
-        if clean_model:
-            cmd.extend(["--model", clean_model])
-        if existing_conv_id:
-            cmd.extend(["--resume", existing_conv_id])
-        if plan_mode:
-            cmd.extend(["--mode", "plan"])
-        else:
-            cmd.append("--dangerously-skip-permissions")
-        if workspace:
-            cmd.extend(["--add-dir", workspace])
+        cwd = workspace if (workspace and os.path.isdir(workspace)) else str(get_app_root())
 
         loop = asyncio.get_running_loop()
         doc_queue: asyncio.Queue = asyncio.Queue()
@@ -832,36 +1396,145 @@ async def stream_agy_chat(
                 if known_doc_versions.get(did, 0) < ver:
                     known_doc_versions[did] = ver
 
-        proc = None
+        client: Optional[_AgyAcpClient] = None
+        is_persistent = False
+        prompt_task: Optional[asyncio.Task] = None
+        update_task: Optional[asyncio.Task] = None
+        doc_task: Optional[asyncio.Task] = None
         emitted_any_delta = False
-        saw_result = False
         recorded_conv_id = existing_conv_id
-        usage_metrics: Dict[str, Any] = {}
+        usage_metrics: Dict[str, int] = {"input_tokens": 0, "output_tokens": 0}
         round_num = 1
         saw_tool_in_round = False
         tool_names_by_step: Dict[str, str] = {}
+        started_tools: set[str] = set()
         t_start = time.time()
 
         try:
-            proc = await asyncio.create_subprocess_exec(
-                *cmd,
-                stdin=asyncio.subprocess.DEVNULL,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-                limit=4 * 1024 * 1024,
+            client, is_persistent = await _get_or_create_acp_client(
+                session_id=session_id,
+                exe=exe,
+                cwd=cwd,
+                workspace=workspace,
+                resume_id=existing_conv_id,
             )
+            acp_sid = client.acp_session_id
+            if acp_sid and acp_sid != recorded_conv_id:
+                recorded_conv_id = acp_sid
+                if session_id:
+                    set_session_agy_conversation_id(session_id, recorded_conv_id)
+                yield f'data: {json.dumps({"type": "agy_session", "conversation_id": recorded_conv_id})}\n\n'
+            elif acp_sid and existing_conv_id and not client.resumed:
+                # Resumed id was gone on agy side; persist new session id
+                recorded_conv_id = acp_sid
+                if session_id:
+                    set_session_agy_conversation_id(session_id, recorded_conv_id)
+                yield f'data: {json.dumps({"type": "agy_session", "conversation_id": recorded_conv_id})}\n\n'
 
-            async def _read_line():
-                return await proc.stdout.readline()
+            await client.ensure_model_and_mode(model=model, plan_mode=plan_mode)
 
-            stdout_task = asyncio.create_task(_read_line())
+            prompt = _build_agy_prompt(
+                messages,
+                session_id=session_id,
+                owner=owner,
+                active_document=active_document,
+                workspace=workspace,
+                uploaded_files=uploaded_files,
+                is_resume=bool(client.resumed),
+                chat_mode=chat_mode,
+                plan_mode=plan_mode,
+                extra_instructions=extra_instructions,
+            )
+            # Subsequent turns on the same live ACP session are continuations.
+            client.resumed = True
+
+            turn_queue: asyncio.Queue = asyncio.Queue()
+            client._turn_queue = turn_queue
+
+            prompt_task = asyncio.create_task(
+                client.request(
+                    "session/prompt",
+                    {
+                        "sessionId": acp_sid,
+                        "prompt": [{"type": "text", "text": prompt}],
+                    },
+                )
+            )
+            update_task = asyncio.create_task(turn_queue.get())
             doc_task = asyncio.create_task(doc_queue.get())
 
+            def _format_update_events(update: Dict[str, Any]) -> List[Dict[str, Any]]:
+                nonlocal emitted_any_delta, round_num, saw_tool_in_round
+                out: List[Dict[str, Any]] = []
+                kind = update.get("sessionUpdate")
+                if kind == "agent_message_chunk":
+                    text = _extract_acp_text(update.get("content"))
+                    if text:
+                        if saw_tool_in_round:
+                            round_num += 1
+                            saw_tool_in_round = False
+                            out.append({"type": "agent_step", "round": round_num})
+                        emitted_any_delta = True
+                        out.append({"delta": text})
+                elif kind == "agent_thought_chunk":
+                    text = _extract_acp_text(update.get("content"))
+                    if text:
+                        if saw_tool_in_round:
+                            round_num += 1
+                            saw_tool_in_round = False
+                            out.append({"type": "agent_step", "round": round_num})
+                        out.append({"delta": text, "thinking": True})
+                elif kind in ("tool_call", "tool_call_update"):
+                    meta = _extract_acp_tool_meta(update)
+                    step_id = meta["step_id"]
+                    tool_name = meta["tool_name"]
+                    status = str(update.get("status") or "").lower()
+                    if status in ("completed", "failed", "cancelled"):
+                        if step_id and step_id in tool_names_by_step:
+                            tool_name = tool_names_by_step.pop(step_id)
+                        started_tools.discard(step_id)
+                        out_payload: Dict[str, Any] = {
+                            "type": "tool_output",
+                            "tool": tool_name,
+                            "summary": "done" if status == "completed" else status,
+                        }
+                        if step_id:
+                            out_payload["step_id"] = step_id
+                        if meta["command"]:
+                            out_payload["command"] = meta["command"]
+                        if meta["output"]:
+                            out_payload["output"] = meta["output"]
+                        out.append(out_payload)
+                        out.extend(
+                            _collect_new_session_doc_events(
+                                session_id,
+                                owner,
+                                known_doc_versions,
+                                active_doc_id=active_doc_id,
+                            )
+                        )
+                    elif kind == "tool_call" or (step_id and step_id not in started_tools and status in ("in_progress", "pending", "")):
+                        saw_tool_in_round = True
+                        if step_id:
+                            started_tools.add(step_id)
+                            tool_names_by_step[step_id] = tool_name
+                        payload: Dict[str, Any] = {
+                            "type": "tool_start",
+                            "tool": tool_name,
+                            "round": round_num,
+                        }
+                        if step_id:
+                            payload["step_id"] = step_id
+                        if meta["command"]:
+                            payload["command"] = meta["command"]
+                        out.append(payload)
+                return out
+
             while True:
-                done, _ = await asyncio.wait(
-                    {stdout_task, doc_task},
-                    return_when=asyncio.FIRST_COMPLETED,
-                )
+                wait_set = {doc_task, update_task}
+                if not prompt_task.done():
+                    wait_set.add(prompt_task)
+                done, _ = await asyncio.wait(wait_set, return_when=asyncio.FIRST_COMPLETED)
 
                 if doc_task in done:
                     doc_ev = doc_task.result()
@@ -869,102 +1542,42 @@ async def stream_agy_chat(
                     yield f"data: {json.dumps(doc_ev)}\n\n"
                     doc_task = asyncio.create_task(doc_queue.get())
 
-                if stdout_task in done:
-                    raw_line = stdout_task.result()
-                    if not raw_line:
+                if update_task in done:
+                    upd = update_task.result()
+                    if upd is None:
                         break
-                    stdout_task = asyncio.create_task(_read_line())
-                    line_str = raw_line.decode("utf-8", errors="replace").strip()
-                    if not line_str or not line_str.startswith("{"):
-                        continue
-                    try:
-                        ev = json.loads(line_str)
-                    except json.JSONDecodeError:
-                        continue
+                    for ev_out in _format_update_events(upd):
+                        yield f"data: {json.dumps(ev_out)}\n\n"
+                    update_task = asyncio.create_task(turn_queue.get())
 
-                    ev_conv = ev.get("conversation_id") or (ev.get("step_update") or {}).get("conversation_id") or (ev.get("result") or {}).get("conversation_id")
-                    if ev_conv and ev_conv != recorded_conv_id:
-                        recorded_conv_id = ev_conv
-                        if session_id:
-                            set_session_agy_conversation_id(session_id, recorded_conv_id)
-                        yield f'data: {json.dumps({"type": "agy_session", "conversation_id": recorded_conv_id})}\n\n'
+                if prompt_task in done:
+                    # Drain any updates already queued before the prompt response landed.
+                    while not turn_queue.empty():
+                        upd = turn_queue.get_nowait()
+                        if upd is None:
+                            break
+                        for ev_out in _format_update_events(upd):
+                            yield f"data: {json.dumps(ev_out)}\n\n"
+                    break
 
-                    ev_type = ev.get("event")
-                    if ev_type == "step_update":
-                        su = ev.get("step_update") or {}
-                        stype = su.get("step_type")
-                        state = su.get("state")
-                        tdelta = su.get("text_delta")
-                        th_delta = su.get("thought_delta") or su.get("thinking_delta")
-                        if (isinstance(tdelta, str) and tdelta) or (isinstance(th_delta, str) and th_delta):
-                            if saw_tool_in_round:
-                                round_num += 1
-                                saw_tool_in_round = False
-                                yield f'data: {json.dumps({"type": "agent_step", "round": round_num})}\n\n'
-                        if isinstance(tdelta, str) and tdelta:
-                            emitted_any_delta = True
-                            yield f'data: {json.dumps({"delta": tdelta})}\n\n'
-                        if isinstance(th_delta, str) and th_delta:
-                            yield f'data: {json.dumps({"delta": th_delta, "thinking": True})}\n\n'
-                        if stype and stype not in ("user_input", "agent_response", "thinking"):
-                            meta = _extract_agy_tool_meta(su)
-                            step_id = meta["step_id"]
-                            tool_name = meta["tool_name"]
-                            if state == "ACTIVE":
-                                saw_tool_in_round = True
-                                if step_id:
-                                    tool_names_by_step[step_id] = tool_name
-                                payload: Dict[str, Any] = {
-                                    "type": "tool_start",
-                                    "tool": tool_name,
-                                    "round": round_num,
-                                }
-                                if step_id:
-                                    payload["step_id"] = step_id
-                                if meta["command"]:
-                                    payload["command"] = meta["command"]
-                                yield f"data: {json.dumps(payload)}\n\n"
-                            elif state == "DONE":
-                                if step_id and step_id in tool_names_by_step:
-                                    tool_name = tool_names_by_step.pop(step_id)
-                                out_payload: Dict[str, Any] = {
-                                    "type": "tool_output",
-                                    "tool": tool_name,
-                                    "summary": "done",
-                                }
-                                if step_id:
-                                    out_payload["step_id"] = step_id
-                                if meta["command"]:
-                                    out_payload["command"] = meta["command"]
-                                if meta["output"]:
-                                    out_payload["output"] = meta["output"]
-                                yield f"data: {json.dumps(out_payload)}\n\n"
-                                for db_ev in _collect_new_session_doc_events(session_id, owner, known_doc_versions, active_doc_id=active_doc_id):
-                                    yield f"data: {json.dumps(db_ev)}\n\n"
-                    elif ev_type == "result":
-                        saw_result = True
-                        res_obj = ev.get("result") or {}
-                        if isinstance(res_obj.get("usage"), dict):
-                            usage_metrics = dict(res_obj["usage"])
-                        resp_text = res_obj.get("response")
-                        if not emitted_any_delta and isinstance(resp_text, str) and resp_text:
-                            if saw_tool_in_round:
-                                round_num += 1
-                                saw_tool_in_round = False
-                                yield f'data: {json.dumps({"type": "agent_step", "round": round_num})}\n\n'
-                            emitted_any_delta = True
-                            yield f'data: {json.dumps({"delta": resp_text})}\n\n'
-                        break
-                    elif ev_type == "error":
-                        err_msg = (ev.get("error") or {}).get("message") or str(ev.get("message") or ev)
-                        yield f'event: error\ndata: {json.dumps({"error": err_msg, "status": 502})}\n\n'
+            prompt_res = await prompt_task
+            if isinstance(prompt_res, dict):
+                usage_metrics = _normalize_acp_usage(prompt_res.get("usage"))
+                resp_text = prompt_res.get("response")
+                if not emitted_any_delta and isinstance(resp_text, str) and resp_text:
+                    if saw_tool_in_round:
+                        round_num += 1
+                        saw_tool_in_round = False
+                        yield f'data: {json.dumps({"type": "agent_step", "round": round_num})}\n\n'
+                    emitted_any_delta = True
+                    yield f'data: {json.dumps({"delta": resp_text})}\n\n'
 
-            # Cancel pending readers immediately so lingering MCP pipes never stall [DONE]
-            if not stdout_task.done():
-                stdout_task.cancel()
-            if not doc_task.done():
+            # Cancel pending readers immediately so lingering queues never stall [DONE].
+            if update_task and not update_task.done():
+                update_task.cancel()
+            if doc_task and not doc_task.done():
                 doc_task.cancel()
-            else:
+            elif doc_task:
                 try:
                     ev_tail = doc_task.result()
                     _mark_emitted_doc(ev_tail)
@@ -978,26 +1591,6 @@ async def stream_agy_chat(
             for db_ev in _collect_new_session_doc_events(session_id, owner, known_doc_versions, active_doc_id=active_doc_id):
                 yield f"data: {json.dumps(db_ev)}\n\n"
 
-            if saw_result:
-                try:
-                    await asyncio.wait_for(proc.wait(), timeout=1.5)
-                except asyncio.TimeoutError:
-                    try:
-                        proc.terminate()
-                        await asyncio.wait_for(proc.wait(), timeout=1.0)
-                    except Exception:
-                        try:
-                            proc.kill()
-                        except Exception:
-                            pass
-            else:
-                stderr_bytes = await proc.stderr.read()
-                rc = await proc.wait()
-                if rc != 0 and not emitted_any_delta:
-                    err_txt = stderr_bytes.decode("utf-8", errors="replace").strip() or f"agy exited with code {rc}"
-                    yield f'event: error\ndata: {json.dumps({"error": err_txt[:800], "status": 502})}\n\n'
-                    return
-
             elapsed = round(time.time() - t_start, 2)
             metrics_payload = {
                 "total_time": elapsed,
@@ -1008,20 +1601,37 @@ async def stream_agy_chat(
             yield f'data: {json.dumps({"type": "metrics", "data": metrics_payload})}\n\n'
             yield "data: [DONE]\n\n"
         except asyncio.CancelledError:
-            if proc and proc.returncode is None:
-                try:
-                    proc.terminate()
-                except Exception:
-                    pass
+            if client is not None and client.is_alive():
+                await client.cancel()
+                if prompt_task and not prompt_task.done():
+                    try:
+                        await asyncio.wait_for(asyncio.shield(prompt_task), timeout=1.5)
+                    except Exception:
+                        await client.close()
+                        if session_id:
+                            with _ACP_CLIENTS_LOCK:
+                                if _ACP_CLIENTS.get(session_id) is client:
+                                    _ACP_CLIENTS.pop(session_id, None)
             raise
         except Exception as exc:
-            logger.error("Antigravity CLI chat stream failed: %s", exc, exc_info=True)
-            yield f'event: error\ndata: {json.dumps({"error": str(exc), "status": 500})}\n\n'
+            logger.error("Antigravity ACP chat stream failed: %s", exc, exc_info=True)
+            if client is not None:
+                await client.close()
+                if session_id:
+                    with _ACP_CLIENTS_LOCK:
+                        if _ACP_CLIENTS.get(session_id) is client:
+                            _ACP_CLIENTS.pop(session_id, None)
+            yield f'event: error\ndata: {json.dumps({"error": str(exc), "status": 502 if emitted_any_delta is False else 500})}\n\n'
         finally:
+            if update_task and not update_task.done():
+                update_task.cancel()
+            if doc_task and not doc_task.done():
+                doc_task.cancel()
+            if prompt_task and not prompt_task.done():
+                prompt_task.cancel()
+            if client is not None:
+                client._turn_queue = None
+                if not is_persistent:
+                    await client.close()
             if session_id:
                 unregister_doc_event_queue(session_id, doc_queue)
-            if proc and proc.returncode is None:
-                try:
-                    proc.kill()
-                except Exception:
-                    pass

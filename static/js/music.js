@@ -1246,6 +1246,7 @@ function _renderComicWordsHtml(text, lineIdx) {
   });
   const rows = _splitComicRows(words);
   let wIdx = 0;
+  let prevFont = -1;
   const html = rows.map(rowWords => {
     const inner = rowWords.map(word => {
       const bare = word.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
@@ -1260,7 +1261,10 @@ function _renderComicWordsHtml(text, lineIdx) {
       } else if ((wIdx + lineIdx) % 3 === 0) {
         sizeTier = 'lg';
       }
-      const f = (wIdx + lineIdx * 5) % 6;
+      // Pick a random comic font per word (0..4: Ohmanly, Hey Comic, Kenjiro, Comic Neue Sans, Ngaco)
+      let f = Math.floor(Math.random() * 5);
+      if (f === prevFont) f = (f + 1 + Math.floor(Math.random() * 4)) % 5;
+      prevFont = f;
       const c = (wIdx * 5 + lineIdx * 2) % 6;
       const s = (wIdx * 3 + lineIdx + 1) % 6;
       const delayMs = Math.min(wIdx * 45, 360);

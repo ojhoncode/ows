@@ -9,7 +9,7 @@ import { makeWindowDraggable } from './windowDrag.js';
 if (!document.querySelector('link[href^="/static/css/getcontact.css"]')) {
   const link = document.createElement('link');
   link.rel = 'stylesheet';
-  link.href = '/static/css/getcontact.css?v=6';
+  link.href = '/static/css/getcontact.css?v=7';
   document.head.appendChild(link);
 }
 
@@ -23,6 +23,9 @@ let _status = { active: null, accounts: [], hasCliStore: false };
 let _quota = null;
 let _lastResult = null;
 let _lastError = null;
+let _showTags = false;
+let _tagsLoading = false;
+let _tagsFetchedPhone = null;
 let _captcha = null; // { image, message, lastQuery }
 let _vfkSession = null; // { sessionKey, phone, deeplink, verificationCode }
 let _waStarting = false;
@@ -183,9 +186,15 @@ async function _openCaptchaChallenge(lastQuery, message) {
       method: 'POST',
       body: JSON.stringify({ account: _status.active }),
     });
-    _captcha = { image: res.image, message: message || 'Verifikasi captcha diperlukan.', lastQuery };
+    if (res.image) {
+      _captcha = { image: res.image, message: message || 'Verifikasi captcha diperlukan.', lastQuery };
+    } else {
+      _captcha = null;
+      _lastError = message || 'Akses ditolak oleh GetContact (HTTP 403), tidak ada captcha yang tersedia.';
+    }
   } catch (err) {
-    _lastError = err.message;
+    _captcha = null;
+    _lastError = message ? `${message} (${err.message})` : err.message;
   }
   _render();
 }
@@ -209,14 +218,19 @@ async function _runLookup(phone, mode) {
       method: 'POST',
       body: JSON.stringify({ phone, mode }),
     });
-    if (res.captchaRequired) {
+    if (res.captchaRequired && res.captchaImage) {
       _captcha = {
         image: res.captchaImage,
         message: res.message || 'Akun terblokir sementara (403). Masukkan kode captcha.',
         lastQuery: { phone, mode },
       };
+    } else if (res.captchaRequired) {
+      _lastError = res.message || 'Akses ditolak oleh GetContact (HTTP 403), tidak ada gambar captcha yang tersedia.';
     } else {
       _lastResult = res;
+      const fetchedTags = Array.isArray(res.tags) ? res.tags : [];
+      _tagsFetchedPhone = (mode === 'tags' || mode === 'both') ? res.phone : null;
+      _showTags = mode === 'tags' || mode === 'both' || fetchedTags.length > 0;
       _showSettings = false;
       const hist = await _api('/history');
       _history = hist.items || [];
@@ -341,8 +355,8 @@ function _renderSettingsCard() {
 }
 
 function _renderCaptchaCard() {
-  if (!_captcha) return '';
-  const imgSrc = _captcha.image ? `data:image/jpeg;base64,${_captcha.image}` : '';
+  if (!_captcha || !_captcha.image) return '';
+  const imgSrc = `data:image/jpeg;base64,${_captcha.image}`;
   return `
     <div class="gtc-card">
       <div class="gtc-section-head">
@@ -351,11 +365,104 @@ function _renderCaptchaCard() {
       </div>
       <div class="gtc-banner is-warn" style="margin-bottom:8px;">${_esc(_captcha.message)}</div>
       <form class="gtc-captcha-row" id="gtc-cap-form">
-        ${imgSrc ? `<img src="${imgSrc}" alt="Captcha" class="gtc-captcha-img" />` : ''}
+        <img src="${imgSrc}" alt="Captcha" class="gtc-captcha-img" />
         <input type="text" id="gtc-cap-input" class="gtc-field" style="flex:1;min-width:110px;" placeholder="Masukkan kode..." autocomplete="off" required />
         <button type="submit" class="gtc-primary-btn">Verifikasi</button>
       </form>
     </div>`;
+}
+
+function _mergeTagsResult(prev, next) {
+  const prevProf = prev?.profile || {};
+  const nextProf = next?.profile || {};
+  const tags = Array.isArray(next?.tags) ? next.tags : [];
+  const mergedTagCount = Math.max(
+    Number(prevProf.tagCount || 0),
+    Number(nextProf.tagCount || 0),
+    tags.length
+  );
+  return {
+    ...prev,
+    phone: next?.phone || prev?.phone,
+    mode: prev?.mode === 'profile' ? 'both' : (next?.mode || prev?.mode),
+    profile: {
+      ...nextProf,
+      ...prevProf,
+      displayName: prevProf.displayName || nextProf.displayName || '',
+      name: prevProf.name || nextProf.name || '',
+      surname: prevProf.surname || nextProf.surname || '',
+      displayNumber: prevProf.displayNumber || nextProf.displayNumber || prev?.phone || '',
+      profileImage: prevProf.profileImage || nextProf.profileImage || '',
+      email: prevProf.email || nextProf.email || '',
+      country: prevProf.country || nextProf.country || '',
+      tagCount: mergedTagCount,
+    },
+    tags,
+    spamInfo: (next?.spamInfo && Object.keys(next.spamInfo).length) ? next.spamInfo : (prev?.spamInfo || {}),
+    warning: next?.warning || '',
+    checkedAt: next?.checkedAt || prev?.checkedAt,
+  };
+}
+
+function _scrollTagsPanelIntoView() {
+  requestAnimationFrame(() => {
+    const panel = document.getElementById('gtc-tags-panel');
+    if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  });
+}
+
+async function _toggleOrFetchTags() {
+  if (!_lastResult || _tagsLoading) return;
+  const currentTags = Array.isArray(_lastResult.tags) ? _lastResult.tags : [];
+  const alreadyFetched = _tagsFetchedPhone === _lastResult.phone;
+
+  if (currentTags.length > 0 || alreadyFetched) {
+    _showTags = !_showTags;
+    _render();
+    if (_showTags) _scrollTagsPanelIntoView();
+    return;
+  }
+
+  if (!_status.active) {
+    _showSettings = true;
+    _lastError = 'Tambahkan atau aktifkan akun GetContact terlebih dahulu.';
+    _render();
+    return;
+  }
+
+  const targetPhone = _lastResult.phone;
+  _tagsLoading = true;
+  _lastError = null;
+  _captcha = null;
+  _render();
+
+  try {
+    const res = await _api('/lookup', {
+      method: 'POST',
+      body: JSON.stringify({ phone: targetPhone, mode: 'tags' }),
+    });
+    if (res.captchaRequired && res.captchaImage) {
+      _captcha = {
+        image: res.captchaImage,
+        message: res.message || 'Akun terblokir sementara (403). Masukkan kode captcha.',
+        lastQuery: { phone: targetPhone, mode: 'tags', mergeIntoCurrent: true },
+      };
+    } else if (res.captchaRequired) {
+      _lastError = res.message || 'Akses daftar Tags ditolak oleh GetContact (HTTP 403), tidak ada gambar captcha yang tersedia.';
+    } else {
+      _lastResult = _mergeTagsResult(_lastResult, res);
+      _tagsFetchedPhone = _lastResult.phone;
+      _showTags = true;
+      const hist = await _api('/history');
+      _history = hist.items || [];
+      _scrollTagsPanelIntoView();
+    }
+  } catch (err) {
+    _lastError = err.message;
+  } finally {
+    _tagsLoading = false;
+    _render();
+  }
 }
 
 function _renderResultCard() {
@@ -366,6 +473,14 @@ function _renderResultCard() {
   const isSpam = Boolean(spam.degree && spam.degree !== 'none') || Boolean(spam.reportCount > 0);
   const title = prof.displayName || [prof.name, prof.surname].filter(Boolean).join(' ') || prof.displayNumber || _lastResult.phone;
   const initial = (title || '?').replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() || '?';
+  const tagTotal = Math.max(Number(prof.tagCount ?? 0), tags.length);
+  const tagsBtnLabel = _tagsLoading
+    ? 'Memuat...'
+    : _showTags
+      ? 'Tutup Tag'
+      : tagTotal > 0
+        ? `Tag (${tagTotal})`
+        : 'Tag';
 
   const avatarInner = prof.profileImage
     ? `<img src="${_esc(prof.profileImage)}" alt="" />`
@@ -375,8 +490,20 @@ function _renderResultCard() {
     <div class="gtc-card">
       <div class="gtc-section-head">
         <span class="gtc-section-title">Profil Nomor</span>
-        <div style="display:flex;gap:5px;align-items:center;">
+        <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;justify-content:flex-end;">
           ${isSpam ? `<span class="gtc-spam-badge">Spam${spam.reportCount ? ` (${spam.reportCount})` : ''}</span>` : ''}
+          <button
+            type="button"
+            class="gtc-tags-btn ${_showTags ? 'active' : ''}"
+            id="gtc-toggle-tags-btn"
+            aria-expanded="${_showTags ? 'true' : 'false'}"
+            aria-controls="gtc-tags-panel"
+            ${_tagsLoading ? 'disabled' : ''}
+            title="${_showTags ? 'Sembunyikan daftar tag' : 'Tampilkan semua tag'}"
+          >
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82Z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+            ${_esc(tagsBtnLabel)}
+          </button>
           <button type="button" class="gtc-ghost-btn" id="gtc-copy-result">Salin</button>
         </div>
       </div>
@@ -395,26 +522,35 @@ function _renderResultCard() {
       ${_lastResult.warning ? `<div class="gtc-banner is-warn" style="margin-top:8px;">${_esc(_lastResult.warning)}</div>` : ''}
     </div>`;
 
-  const tagsCard =
-    tags.length > 0
-      ? `<div class="gtc-card">
-          <div class="gtc-section-head">
-            <span class="gtc-section-title">Daftar Tags (${tags.length})</span>
-          </div>
-          <div class="gtc-tags-wrap">
-            ${tags
-              .map(
-                (t) =>
-                  `<span class="gtc-tag-chip">${_esc(t.tag)}${
-                    t.count && t.count > 1 ? `<span class="gtc-tag-count">×${_esc(t.count)}</span>` : ''
-                  }</span>`
-              )
-              .join('')}
-          </div>
-        </div>`
+  const partialNote =
+    tags.length > 0 && Number(prof.tagCount || 0) > tags.length
+      ? `<div class="gtc-tags-note">Menampilkan ${_esc(tags.length)} dari ${_esc(prof.tagCount)} tag (batas respons GetContact).</div>`
       : '';
 
-  return `<div class="gtc-result-grid ${tags.length > 0 ? 'has-tags' : ''}">${profileCard}${tagsCard}</div>`;
+  const tagsCard = _showTags
+    ? `<div class="gtc-card" id="gtc-tags-panel">
+        <div class="gtc-section-head">
+          <span class="gtc-section-title">Daftar Tags (${tags.length})</span>
+          ${tags.length > 0 ? `<button type="button" class="gtc-ghost-btn" id="gtc-copy-tags-btn">Salin Tags</button>` : ''}
+        </div>
+        ${
+          tags.length > 0
+            ? `<div class="gtc-tags-wrap">
+                ${tags
+                  .map(
+                    (t) =>
+                      `<span class="gtc-tag-chip">${_esc(t.tag)}${
+                        t.count && t.count > 1 ? `<span class="gtc-tag-count">×${_esc(t.count)}</span>` : ''
+                      }</span>`
+                  )
+                  .join('')}
+              </div>${partialNote}`
+            : `<div class="gtc-tags-note">Tidak ada tag publik yang dikembalikan untuk nomor ini.</div>`
+        }
+      </div>`
+    : '';
+
+  return `<div class="gtc-result-grid ${_showTags ? 'has-tags' : ''}">${profileCard}${tagsCard}</div>`;
 }
 
 function _renderHistoryCard() {
@@ -629,7 +765,9 @@ function _bindDynamicEvents(body) {
       const pending = _captcha?.lastQuery;
       _captcha = null;
       _lastError = null;
-      if (pending) {
+      if (pending?.mergeIntoCurrent) {
+        await _toggleOrFetchTags();
+      } else if (pending) {
         await _runLookup(pending.phone, pending.mode);
       } else {
         _render();
@@ -638,6 +776,20 @@ function _bindDynamicEvents(body) {
       _lastError = err.message;
       _render();
     }
+  });
+
+  body.querySelector('#gtc-toggle-tags-btn')?.addEventListener('click', _toggleOrFetchTags);
+
+  body.querySelector('#gtc-copy-tags-btn')?.addEventListener('click', async () => {
+    if (!_lastResult) return;
+    const tags = (_lastResult.tags || [])
+      .map((t) => (t.count && t.count > 1 ? `- ${t.tag} (x${t.count})` : `- ${t.tag}`))
+      .join('\n');
+    try {
+      await navigator.clipboard.writeText(tags);
+      const btn = body.querySelector('#gtc-copy-tags-btn');
+      if (btn) btn.textContent = 'Tersalin';
+    } catch (_) {}
   });
 
   body.querySelector('#gtc-copy-result')?.addEventListener('click', async () => {
@@ -667,6 +819,9 @@ function _bindDynamicEvents(body) {
       const inp = document.getElementById('gtc-phone-input');
       if (inp) inp.value = item.phone;
       _lastResult = item;
+      const itemTags = Array.isArray(item.tags) ? item.tags : [];
+      _tagsFetchedPhone = (item.mode === 'tags' || item.mode === 'both' || itemTags.length > 0) ? item.phone : null;
+      _showTags = itemTags.length > 0;
       _lastError = null;
       _render();
     });
